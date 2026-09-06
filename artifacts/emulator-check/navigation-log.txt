@@ -1,0 +1,11 @@
+--------- beginning of main
+09-06 13:33:02.099  5975  6099 D HalalifyVision: inference_ms=792 raw=0 reason=CONTENT_CHANGED
+09-06 13:33:02.101  5975  6099 D HalalifyVision: detections female=0 male=0 nsfw=0 blurred=2
+09-06 13:33:02.929  5975  6099 D HalalifyVision: inference_ms=775 raw=0 reason=CONTENT_CHANGED
+09-06 13:33:02.935  5975  6099 D HalalifyVision: detections female=0 male=0 nsfw=0 blurred=0
+09-06 13:33:03.911  5975  6099 D HalalifyVision: inference_ms=941 raw=0 reason=CONTENT_CHANGED
+09-06 13:33:03.913  5975  6099 D HalalifyVision: detections female=0 male=0 nsfw=0 blurred=0
+09-06 13:33:04.235  5975  6099 D HalalifyVision: inference_ms=252 raw=0 reason=CONTENT_CHANGED
+09-06 13:33:04.238  5975  6099 D HalalifyVision: detections female=0 male=0 nsfw=0 blurred=0
+09-06 13:33:04.575  5975  6099 D HalalifyVision: inference_ms=275 raw=0 reason=STABILIZATION
+09-06 13:33:04.577  5975  6099 D HalalifyVision: detections female=0 male=0 nsfw=0 blurred=0

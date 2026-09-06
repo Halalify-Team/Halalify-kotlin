@@ -1,11 +1,50 @@
 package com.halalify.kotlin.media
 
+import android.app.Activity
 import android.os.Build
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PrivacyOverlayAccessibilityPolicyTest {
+    @Test
+    fun duplicateActivityResumeIsCoalescedWhileCompositorLoads() {
+        assertTrue(
+            shouldCoalesceRepeatedWindowState(
+                previousPackageName = Activity::class.java.packageName,
+                previousClassName = Activity::class.java.name,
+                previousEventAtMs = 1_000L,
+                sourcePackageName = Activity::class.java.packageName,
+                sourceClassName = Activity::class.java.name,
+                eventAtMs = 1_690L,
+            ),
+        )
+    }
+
+    @Test
+    fun newPackageOrActivityEventAfterQuietGapIsNotCoalesced() {
+        assertFalse(
+            shouldCoalesceRepeatedWindowState(
+                previousPackageName = PrivacyOverlayAccessibilityService::class.java.packageName,
+                previousClassName = Activity::class.java.name,
+                previousEventAtMs = 1_000L,
+                sourcePackageName = Activity::class.java.packageName,
+                sourceClassName = Activity::class.java.name,
+                eventAtMs = 1_100L,
+            ),
+        )
+        assertFalse(
+            shouldCoalesceRepeatedWindowState(
+                previousPackageName = Activity::class.java.packageName,
+                previousClassName = Activity::class.java.name,
+                previousEventAtMs = 1_000L,
+                sourcePackageName = Activity::class.java.packageName,
+                sourceClassName = Activity::class.java.name,
+                eventAtMs = 1_750L,
+            ),
+        )
+    }
+
     @Test
     fun `real scroll schedules a clean protection refresh`() {
         assertTrue(

@@ -5,9 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
-import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
@@ -41,7 +41,8 @@ internal class ScreenProtectionSession(
     private val statePublisher: CaptureStatePublisher,
     private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) : Closeable {
-    private val protectionTracker = ProtectionTracker()
+    // Complete-frame inference allows one missed observation before expiry.
+    private val protectionTracker = ProtectionTracker(maxMissedContentChanges = 2)
     private val newProtectionConfirmation = NewProtectionConfirmation()
     private val frameActivityDetector = FrameActivityDetector()
     private val analysisPolicy = VisualAnalysisPolicy(settings)
@@ -55,6 +56,8 @@ internal class ScreenProtectionSession(
     @Volatile
     private var visualSettingsVersion = 0L
     private var renderedVisualSettingsVersion = Long.MIN_VALUE
+    @Volatile private var windowCapture: WindowFrameCapture? = null
+    @Volatile private var projectionContentVisible = true
     private var imageReader: ImageReader? = null
     private var display: VirtualDisplay? = null
     private var captureWidth = 0
@@ -65,6 +68,7 @@ internal class ScreenProtectionSession(
     private var lastRenderedStyle: BlurStyle? = null
     private var lastRenderedIntensity = Float.NaN
     private var lastChangeCheckAt = 0L
+    private var lastInferenceFinishedAt = Long.MIN_VALUE
     private var lastAnalysisReason: FrameAnalysisReason? = null
     private var contentInvalidationSubscription: Closeable? = null
     private var contentMovementSubscription: Closeable? = null
@@ -109,7 +113,7 @@ internal class ScreenProtectionSession(
         val height = ((realHeight.toFloat() * width) / realWidth)
             .roundToInt()
             .coerceAtLeast(1)
-        val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, MAX_IMAGES)
+
         // Video decoding and browser rendering can otherwise starve the
         // detector on the emulator for more than a second. Foreground priority
         // keeps privacy inference responsive without using display/urgent
@@ -118,7 +122,6 @@ internal class ScreenProtectionSession(
             VISION_THREAD_NAME,
             Process.THREAD_PRIORITY_FOREGROUND,
         ).apply { start() }
-        imageReader = reader
         visionThread = handlerThread
         captureWidth = width
         captureHeight = height
@@ -133,27 +136,72 @@ internal class ScreenProtectionSession(
         )
 
         try {
+            val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, MAX_IMAGES)
+            imageReader = reader
             reader.setOnImageAvailableListener(
                 { source -> onImageAvailable(source) },
                 Handler(handlerThread.looper),
             )
             display = createVirtualDisplay(reader)
+            Log.d(TAG, "Capture source=projection (latest-frame stream)")
         } catch (error: Exception) {
             close()
             throw error
         }
     }
 
+    private fun startWindowCapture() {
+        if (Build.VERSION.SDK_INT < 34 || windowCapture != null || !running) return
+        val handler = Handler(checkNotNull(visionThread).looper)
+        imageReader?.setOnImageAvailableListener(null, null)
+        display?.surface = null
+        Log.d(TAG, "Capture source=window (projection contains secure overlay)")
+        windowCapture = WindowFrameCapture(
+            context, handler, captureWidth, captureHeight,
+            onFrame = ::analyzeFrame,
+            onWindowChanged = {
+                protectionTracker.reset()
+                newProtectionConfirmation.reset()
+                frameActivityDetector.reset()
+                overlay.update(emptyList())
+                lastRenderedDetections = emptyList()
+            },
+            onError = { message -> statePublisher.updateState { it.copy(message = message) } },
+        ).also { it.start() }
+    }
+
+    fun onProjectionVisibilityChanged(visible: Boolean) {
+        if (windowCapture != null || closed) return
+        projectionContentVisible = visible
+        if (!visible) overlay.update(emptyList())
+        requestContentAnalysis(true, false)
+    }
+
     private fun onImageAvailable(source: ImageReader) {
         val image = source.acquireLatestImage() ?: return
+        try {
+            val plane = image.planes.firstOrNull() ?: return
+            if (plane.pixelStride != RGBA_PIXEL_STRIDE) return
+            if (!projectionContentVisible || windowCapture != null || !running) return
+            val frame = RgbaFrame(plane.buffer, image.width, image.height, plane.rowStride, image.timestamp,
+                unobscured = Build.VERSION.SDK_INT >= 34)
+            if (Build.VERSION.SDK_INT >= 34 && TrustedOverlayHost.isConnected &&
+                projectionContainsProtectedBlack(frame, lastRenderedDetections)) {
+                startWindowCapture()
+                return
+            }
+            analyzeFrame(frame)
+        } finally {
+            image.close()
+        }
+    }
+
+    private fun analyzeFrame(frame: RgbaFrame) {
         try {
             if (!running || TrustedOverlayHost.isContentAnalysisSuspended) return
             val now = clock()
             if (now - lastChangeCheckAt < CHANGE_CHECK_INTERVAL_MS) return
             lastChangeCheckAt = now
-            val plane = image.planes.firstOrNull() ?: return
-            if (plane.pixelStride != RGBA_PIXEL_STRIDE) return
-
             applyPendingContentMovement()
             val observedContentGeneration = requestedContentGeneration.get()
             val externallyInvalidated = observedContentGeneration != handledContentGeneration
@@ -189,14 +237,23 @@ internal class ScreenProtectionSession(
                 }
             }
 
-            val sample = plane.sampleGrid(
-                width = image.width,
-                height = image.height,
-                protectedDetections = lastRenderedDetections,
+            val sample = frame.sampleGrid(
+                width = frame.width,
+                height = frame.height,
+                protectedDetections = if (frame.unobscured) emptyList() else lastRenderedDetections,
             )
             val currentVisualSettings = visualSettings
             val currentVisualSettingsVersion = visualSettingsVersion
             val visualSettingsChanged = currentVisualSettingsVersion != renderedVisualSettingsVersion
+            if (!visualSettingsChanged && shouldThrottleContinuousAnalysis(
+                    reason = FrameAnalysisReason.CONTENT_CHANGED,
+                    previousReason = lastAnalysisReason,
+                    externallyInvalidated = externallyInvalidated,
+                    nowMs = now,
+                    lastInferenceFinishedAtMs = lastInferenceFinishedAt,
+                    minimumIdleMs = CONTINUOUS_ANALYSIS_IDLE_MS,
+                )
+            ) return
             val activityReason = frameActivityDetector.analysisReason(sample, now)
             val contentChanged =
                 externallyInvalidated ||
@@ -208,23 +265,21 @@ internal class ScreenProtectionSession(
             } ?: return
             if (!analysisPolicy.shouldAnalyze(reason)) return
 
-            // Give backends a chance to restart a multi-pass batch when a new
-            // motion burst begins. The current native portrait engine merges
-            // both tiles in one atomic result, so this call is a no-op there.
+            // Each inference now observes the entire scene.
             val previousAnalysisReason = lastAnalysisReason
             if (shouldRestartAnalysisCycle(reason, previousAnalysisReason, externallyInvalidated)) {
                 visionProcessor.restartAnalysisCycle()
             }
             lastAnalysisReason = reason
-            plane.buffer.rewind()
+            frame.buffer.rewind()
             val inferenceStartedAt = clock()
             val rawDetections = visionProcessor.process(
-                rgbaBuffer = plane.buffer,
-                width = image.width,
-                height = image.height,
-                rowStride = plane.rowStride,
+                rgbaBuffer = frame.buffer,
+                width = frame.width,
+                height = frame.height,
+                rowStride = frame.rowStride,
                 rotationDegrees = 0,
-                timestampNs = image.timestamp,
+                timestampNs = frame.timestampNs,
             ).filter(Detection::isUsableDetection)
             if (BuildConfig.DEBUG) {
                 Log.d(
@@ -233,8 +288,9 @@ internal class ScreenProtectionSession(
                 )
             }
             val inferenceFinishedAt = clock()
+            lastInferenceFinishedAt = inferenceFinishedAt
             val discardedSuppressionActive =
-                recentlyDiscardedDetections.isNotEmpty() &&
+                !frame.unobscured && recentlyDiscardedDetections.isNotEmpty() &&
                     inferenceFinishedAt - protectionDiscardedAt <
                     RECENTLY_DISCARDED_SUPPRESSION_MS
             val eligibleRawDetections = filterRecentlyDiscardedDetections(
@@ -245,8 +301,8 @@ internal class ScreenProtectionSession(
             if (!discardedSuppressionActive) recentlyDiscardedDetections = emptyList()
             // Only the very first static observation requires two-frame
             // confirmation. Motion and stabilization results must protect on
-            // their first usable detection: another model pass can take more
-            // than a second and may inspect a non-overlapping portrait tile.
+            // their first usable detection: another detailed model pass can
+            // take noticeably longer on a busy video decoder.
             val confirmationRequired = requiresNewProtectionConfirmation(
                 hasExistingProtection = lastRenderedDetections.isNotEmpty(),
                 reason = reason,
@@ -275,11 +331,13 @@ internal class ScreenProtectionSession(
                 contentChanged = contentChanged,
                 reason = reason,
                 hasProtectedObservation = hasProtectedObservation,
+                hasUnobscuredFrame = frame.unobscured,
             )
             val protectedDetections = protectionTracker.update(
                 detections = detections,
                 contentChanged = protectionAging.contentChanged,
-                safetyRefresh = protectionAging.safetyRefresh,
+                safetyRefresh = protectionAging.safetyRefresh ||
+                    (frame.unobscured && reason == FrameAnalysisReason.STABILIZATION),
                 allowStaleReassociation =
                     reason == FrameAnalysisReason.CONTENT_CHANGED &&
                         previousAnalysisReason == FrameAnalysisReason.CONTENT_CHANGED,
@@ -290,10 +348,18 @@ internal class ScreenProtectionSession(
                 ReplacementRefreshAction.INACTIVE,
                 -> 0
             }
+            val overlayRenderRequired =
+                externallyInvalidated ||
+                    currentVisualSettingsVersion != renderedVisualSettingsVersion ||
+                    lastRenderedStyle != currentVisualSettings.style ||
+                    lastRenderedIntensity != currentVisualSettings.intensity ||
+                    !sameDetections(lastRenderedDetections, protectedDetections) ||
+                    statePublisher.isPreviewRequested
             val frameBitmap = if (
-                protectedDetections.isNotEmpty() || statePublisher.isPreviewRequested
+                overlayRenderRequired &&
+                (protectedDetections.isNotEmpty() || statePublisher.isPreviewRequested)
             ) {
-                plane.toCroppedBitmap(image.width, image.height)
+                frame.toCroppedBitmap(frame.width, frame.height)
             } else {
                 null
             }
@@ -312,14 +378,11 @@ internal class ScreenProtectionSession(
             }
         } catch (error: Exception) {
             if (running) {
+                Log.e(TAG, "Vision frame failed", error)
                 statePublisher.updateState { current ->
-                    current.copy(
-                        message = "Vision frame failed: ${error.message ?: error.javaClass.simpleName}",
-                    )
+                    current.copy(message = "Vision frame failed: ${error.message ?: error.javaClass.simpleName}")
                 }
             }
-        } finally {
-            image.close()
         }
     }
 
@@ -521,6 +584,8 @@ internal class ScreenProtectionSession(
             contentMovementSubscription?.close()
         }
         contentMovementSubscription = null
+        closeResource("window capture") { windowCapture?.close() }
+        windowCapture = null
         closeResource("image listener") { imageReader?.setOnImageAvailableListener(null, null) }
         closeResource("virtual display") { display?.release() }
         display = null
@@ -546,12 +611,12 @@ internal class ScreenProtectionSession(
         val intensity: Float,
     )
 
-    private fun Image.Plane.toBitmap(width: Int, height: Int): Bitmap {
+    private fun RgbaFrame.toBitmap(width: Int, height: Int): Bitmap {
         val paddedWidth = width + (rowStride - pixelStride * width) / pixelStride
         return createBitmap(paddedWidth, height).also { bitmap -> bitmap.copyPixelsFromBuffer(buffer) }
     }
 
-    private fun Image.Plane.toCroppedBitmap(width: Int, height: Int): Bitmap {
+    private fun RgbaFrame.toCroppedBitmap(width: Int, height: Int): Bitmap {
         buffer.rewind()
         val paddedBitmap = toBitmap(width, height)
         return try {
@@ -564,7 +629,7 @@ internal class ScreenProtectionSession(
         }
     }
 
-    private fun Image.Plane.sampleGrid(
+    private fun RgbaFrame.sampleGrid(
         width: Int,
         height: Int,
         protectedDetections: List<Detection>,
@@ -598,14 +663,16 @@ internal class ScreenProtectionSession(
         const val VISION_THREAD_NAME = "halalify-vision"
         const val CAPTURE_WIDTH = 416
         const val MAX_IMAGES = 2
-        // Check every display frame so a fast swipe is noticed without waiting
-        // for the next 30 FPS boundary. Inference still runs on the vision
-        // thread and ImageReader drops stale frames when it is busy.
-        const val CHANGE_CHECK_INTERVAL_MS = 16L
-        const val RECENTLY_DISCARDED_SUPPRESSION_MS = 3_000L
-        // Six complete atomic portrait analyses tolerate intermittent
-        // misclassification before a genuinely target-free screen clears.
-        const val REPLACEMENT_REFRESH_ANALYSES = 6
+        // Sampling at display-video cadence catches a swipe within one frame
+        // without spending the vision thread on duplicate 60/90 Hz frames.
+        const val CHANGE_CHECK_INTERVAL_MS = 33L
+        // The first changed frame is always immediate. Only back-to-back video
+        // analyses yield briefly so decoding, rendering and input stay smooth.
+        const val CONTINUOUS_ANALYSIS_IDLE_MS = 16L
+        const val RECENTLY_DISCARDED_SUPPRESSION_MS = 250L
+        // Retry a target-free replacement once without retaining old scenes
+        // through six expensive inference passes.
+        const val REPLACEMENT_REFRESH_ANALYSES = 2
         const val JPEG_QUALITY = 70
         const val RGBA_PIXEL_STRIDE = 4
         const val SAMPLE_COLUMNS = 20
@@ -627,3 +694,17 @@ internal fun shouldRestartAnalysisCycle(
         reason == FrameAnalysisReason.SAFETY_REFRESH ||
         (reason == FrameAnalysisReason.CONTENT_CHANGED &&
             previousReason != FrameAnalysisReason.CONTENT_CHANGED)
+
+internal fun shouldThrottleContinuousAnalysis(
+    reason: FrameAnalysisReason,
+    previousReason: FrameAnalysisReason?,
+    externallyInvalidated: Boolean,
+    nowMs: Long,
+    lastInferenceFinishedAtMs: Long,
+    minimumIdleMs: Long,
+): Boolean =
+    !externallyInvalidated &&
+        reason == FrameAnalysisReason.CONTENT_CHANGED &&
+        previousReason == FrameAnalysisReason.CONTENT_CHANGED &&
+        lastInferenceFinishedAtMs != Long.MIN_VALUE &&
+        nowMs - lastInferenceFinishedAtMs < minimumIdleMs

@@ -1,0 +1,8 @@
+{
+  "analyses": 21,
+  "median_inference_ms": 454,
+  "min_ms": 308,
+  "max_ms": 720,
+  "median_capture_ms": 291.0,
+  "errors": 0
+}

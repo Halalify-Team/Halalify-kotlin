@@ -117,12 +117,14 @@ Java_com_halalify_kotlin_model_NativeVisionEngine_nativeCreate(
         env->ReleaseStringUTFChars(java_asset_name, gender_asset_name);
         return 0;
     }
+    hb_config config = hb_default_config();
+    config.target = target == 1 ? HB_BLUR_TARGET_MALE : HB_BLUR_TARGET_FEMALE;
     std::vector<uint8_t> gender_model_bytes;
     std::vector<uint8_t> nsfw_model_bytes;
     std::string error;
     const bool gender_loaded = halalify::android::ReadAsset(
             asset_manager, gender_asset_name, &gender_model_bytes, &error);
-    if (gender_loaded) {
+    if (gender_loaded && config.max_nsfw_regions > 0) {
         const bool nsfw_loaded = halalify::android::ReadAsset(
                 asset_manager, nsfw_asset_name, &nsfw_model_bytes, &error);
         if (!nsfw_loaded) {
@@ -139,10 +141,12 @@ Java_com_halalify_kotlin_model_NativeVisionEngine_nativeCreate(
         return 0;
     }
 
-    hb_config config = hb_default_config();
-    config.target = target == 1 ? HB_BLUR_TARGET_MALE : HB_BLUR_TARGET_FEMALE;
     hb_engine* engine = nullptr;
-    const hb_status status = hb_engine_create_from_buffers(
+    // The real-time configuration does not use NSFW annotations. Avoid loading
+    // that interpreter and its tensor arena on memory-constrained phones.
+    const hb_status status = config.max_nsfw_regions == 0
+        ? hb_engine_create_from_buffer(gender_model_bytes.data(), gender_model_bytes.size(), &config, &engine)
+        : hb_engine_create_from_buffers(
             gender_model_bytes.data(),
             gender_model_bytes.size(),
             nsfw_model_bytes.data(),

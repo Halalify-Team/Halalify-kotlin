@@ -21,6 +21,8 @@ internal class PrivacyOverlayAccessibilityService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var lastTrackedContentEventAtMs = Long.MIN_VALUE
     private var lastWindowPackageName: String? = null
+    private var lastWindowClassName: String? = null
+    private var lastWindowStateEventAtMs = Long.MIN_VALUE
     private var lastPotentialContentReplacementAtMs = Long.MIN_VALUE
     private var lastPotentialContentReplacementPackageName: String? = null
     private var chromeTabOverviewActive = false
@@ -72,12 +74,21 @@ internal class PrivacyOverlayAccessibilityService : AccessibilityService() {
                     TrustedOverlayHost.setContentAnalysisSuspended(false)
                 }
                 val discardExistingProtection =
-                    shouldDiscardExistingProtectionForWindowState(
+                    !shouldCoalesceRepeatedWindowState(
+                        previousPackageName = lastWindowPackageName,
+                        previousClassName = lastWindowClassName,
+                        previousEventAtMs = lastWindowStateEventAtMs,
+                        sourcePackageName = sourcePackageName,
+                        sourceClassName = sourceClassName,
+                        eventAtMs = event.eventTime,
+                    ) && shouldDiscardExistingProtectionForWindowState(
                         previousPackageName = lastWindowPackageName,
                         sourcePackageName = sourcePackageName,
                         sourceClassName = sourceClassName,
                     )
                 lastWindowPackageName = sourcePackageName
+                lastWindowClassName = sourceClassName
+                lastWindowStateEventAtMs = event.eventTime
                 if (!discardExistingProtection) return
                 lastTrackedContentEventAtMs = event.eventTime
                 if (!resumedAfterLeavingChromeOverview) {
@@ -289,6 +300,29 @@ internal fun shouldDiscardExistingProtectionForWindowState(
     // below identifies the tab overview without this ambiguous signal.
     return false
 }
+
+/**
+ * Chrome can emit the same Activity state twice while one compositor resume is
+ * still loading. The second event contains no new navigation information and
+ * must not invalidate an inference that started after the first event.
+ */
+internal fun shouldCoalesceRepeatedWindowState(
+    previousPackageName: String?,
+    previousClassName: String?,
+    previousEventAtMs: Long,
+    sourcePackageName: String,
+    sourceClassName: String?,
+    eventAtMs: Long,
+    quietGapMs: Long = WINDOW_STATE_EVENT_QUIET_GAP_MS,
+): Boolean =
+    previousEventAtMs != Long.MIN_VALUE &&
+        sourceClassName?.endsWith(android.app.Activity::class.java.simpleName) == true &&
+        previousPackageName == sourcePackageName &&
+        previousClassName == sourceClassName &&
+        eventAtMs >= previousEventAtMs &&
+        eventAtMs - previousEventAtMs < quietGapMs
+
+private const val WINDOW_STATE_EVENT_QUIET_GAP_MS = 750L
 
 /** True only for Chrome's toolbar control that opens the tab overview. */
 internal fun shouldSuspendAnalysisForBrowserOverviewClick(

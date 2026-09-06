@@ -1,0 +1,9 @@
+--------- beginning of main
+09-06 17:08:37.370  5619  5876 D HalalifyVision: inference_ms=764 raw=2 reason=CONTENT_CHANGED
+09-06 17:08:37.379  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:08:38.109  5619  5876 D HalalifyVision: inference_ms=729 raw=2 reason=CONTENT_CHANGED
+09-06 17:08:38.110  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:08:38.695  5619  5876 D HalalifyVision: inference_ms=585 raw=3 reason=CONTENT_CHANGED
+09-06 17:08:38.695  5619  5876 D HalalifyVision: detections female=0 male=3 nsfw=0 blurred=0
+09-06 17:08:39.825  5619  5876 D HalalifyVision: inference_ms=981 raw=4 reason=STABILIZATION
+09-06 17:08:39.825  5619  5876 D HalalifyVision: detections female=0 male=4 nsfw=0 blurred=0

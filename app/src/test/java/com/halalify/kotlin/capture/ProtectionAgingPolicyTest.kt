@@ -1,6 +1,7 @@
 package com.halalify.kotlin.capture
 
 import com.halalify.kotlin.model.Detection
+import com.halalify.kotlin.media.ProtectionTracker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,14 +9,15 @@ import org.junit.Test
 
 class ProtectionAgingPolicyTest {
     @Test
-    fun `changed clean screen keeps protection hidden by the overlay`() {
+    fun `changed clean screen ages old video positions without needing another person`() {
         val decision = decideProtectionAging(
             contentChanged = true,
             reason = FrameAnalysisReason.CONTENT_CHANGED,
             hasProtectedObservation = false,
+            hasUnobscuredFrame = true,
         )
 
-        assertFalse(decision.contentChanged)
+        assertTrue(decision.contentChanged)
         assertFalse(decision.safetyRefresh)
     }
 
@@ -104,6 +106,37 @@ class ProtectionAgingPolicyTest {
         )
 
         assertEquals(listOf(detection), filtered)
+    }
+
+    @Test
+    fun `video trail clears after a retry even when new frames have no targets`() {
+        val tracker = ProtectionTracker(maxMissedContentChanges = 2)
+        tracker.update(listOf(detection()))
+        val aging = decideProtectionAging(true, FrameAnalysisReason.CONTENT_CHANGED, false, hasUnobscuredFrame = true)
+        assertEquals(1, tracker.update(emptyList(), contentChanged = aging.contentChanged).size)
+        assertTrue(tracker.update(emptyList(), contentChanged = aging.contentChanged).isEmpty())
+    }
+
+    @Test
+    fun `static masked subject survives repeated empty refreshes`() {
+        val tracker = ProtectionTracker(maxMissedContentChanges = 2)
+        tracker.update(listOf(detection()))
+        val aging = decideProtectionAging(false, FrameAnalysisReason.SAFETY_REFRESH, false)
+        repeat(10) {
+            assertEquals(1, tracker.update(
+                emptyList(), contentChanged = aging.contentChanged, safetyRefresh = aging.safetyRefresh,
+            ).size)
+        }
+    }
+
+    @Test
+    fun `masked legacy capture cannot prove the protected subject disappeared`() {
+        assertFalse(decideProtectionAging(true, FrameAnalysisReason.CONTENT_CHANGED, false).contentChanged)
+    }
+
+    @Test
+    fun `unobscured periodic refresh can expire a departed subject`() {
+        assertTrue(decideProtectionAging(false, FrameAnalysisReason.SAFETY_REFRESH, false, true).safetyRefresh)
     }
 
     private fun detection() = Detection(

@@ -183,7 +183,6 @@ internal object FrameBlurRenderer {
 
                 BlurStyle.PIXELATED -> {
                     applyPixelatedProtection(patch, amount)
-                    forceOpaqueAlpha(patch)
 
                     OverlayRegion(
                         bitmap = patch,
@@ -196,7 +195,6 @@ internal object FrameBlurRenderer {
 
                 BlurStyle.SOFT_BLUR -> {
                     applySoftProtection(patch, amount)
-                    forceOpaqueAlpha(patch)
 
                     OverlayRegion(
                         bitmap = patch,
@@ -371,40 +369,6 @@ internal object FrameBlurRenderer {
             if (!tiny.isRecycled) tiny.recycle()
             if (!pixelated.isRecycled) pixelated.recycle()
         }
-    }
-
-    /**
-     * Ensures every pixel has alpha=255. This matters because the region window
-     * is PixelFormat.OPAQUE and must never contain partially transparent pixels.
-     */
-    private fun forceOpaqueAlpha(bitmap: Bitmap) {
-        if (bitmap.width <= 0 || bitmap.height <= 0) return
-
-        val pixels = IntArray(bitmap.width * bitmap.height)
-        bitmap.getPixels(
-            pixels,
-            0,
-            bitmap.width,
-            0,
-            0,
-            bitmap.width,
-            bitmap.height,
-        )
-
-        for (index in pixels.indices) {
-            pixels[index] = pixels[index] or -0x1000000
-        }
-
-        bitmap.setPixels(
-            pixels,
-            0,
-            bitmap.width,
-            0,
-            0,
-            bitmap.width,
-            bitmap.height,
-        )
-        bitmap.setHasAlpha(false)
     }
 
     private fun acquireBitmap(

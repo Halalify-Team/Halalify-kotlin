@@ -29,9 +29,7 @@ private const val DETECTION_FIELDS = 8
 
 internal interface VisionProcessor : Closeable {
     /**
-     * Restarts any backend-specific analysis batch. The native portrait
-     * processor currently publishes both detail tiles atomically, so its
-     * implementation is intentionally a compatibility no-op.
+     * Restarts a motion batch. Native inference analyzes the complete frame.
      */
     fun restartAnalysisCycle() = Unit
 

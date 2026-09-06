@@ -33,6 +33,14 @@ internal class ProtectionCaptureService : Service() {
     private var stopping = false
 
     private val projectionCallback = object : MediaProjection.Callback() {
+        override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
+            screenSession?.onProjectionVisibilityChanged(isVisible)
+        }
+
+        override fun onCapturedContentResize(width: Int, height: Int) {
+            Log.d("HalalifyVision", "projection_content_size=${width}x$height")
+        }
+
         override fun onStop() {
             stopCapture("Android stopped the capture session.")
             stopSelf()

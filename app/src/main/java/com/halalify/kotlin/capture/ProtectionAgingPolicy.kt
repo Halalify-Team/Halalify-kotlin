@@ -13,19 +13,20 @@ internal data class ProtectionAgingDecision(
 /**
  * MediaProjection replaces Halalify's trusted overlay pixels with black, so
  * an empty periodic inference cannot prove that the protected subject left.
- * A changed frame may still belong to the same loading page, so an unmatched
- * track ages only when the same clean pass observes protected content
- * elsewhere. Accessibility navigation events own removal when the whole
- * protected page or image disappears.
+ * Unobscured window captures can age missing tracks without another target.
+ * Legacy masked captures still require a positive observation elsewhere.
+ * This avoids interpreting our own black overlay as proof of disappearance.
  */
 internal fun decideProtectionAging(
     contentChanged: Boolean,
     reason: FrameAnalysisReason,
     hasProtectedObservation: Boolean,
+    hasUnobscuredFrame: Boolean = false,
 ): ProtectionAgingDecision = ProtectionAgingDecision(
-    contentChanged = contentChanged && hasProtectedObservation,
+    contentChanged = contentChanged && (hasUnobscuredFrame || hasProtectedObservation),
     safetyRefresh =
-        reason == FrameAnalysisReason.SAFETY_REFRESH && hasProtectedObservation,
+        reason == FrameAnalysisReason.SAFETY_REFRESH &&
+            (hasUnobscuredFrame || hasProtectedObservation),
 )
 
 /**

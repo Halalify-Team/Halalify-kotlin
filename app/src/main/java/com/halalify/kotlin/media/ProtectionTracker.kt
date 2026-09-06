@@ -61,6 +61,16 @@ internal class ProtectionTracker(
                 ?.filter { candidate ->
                     candidate.detection.classId == detection.classId
                 }
+                // Reserve tracks with a direct match elsewhere in this frame.
+                // A fast-moving candidate must not steal a stationary person's
+                // identity merely because it has higher confidence.
+                ?.filter { candidate ->
+                    protectedCandidates.none { other ->
+                        other.index != indexedDetection.index &&
+                            other.index !in matchedDetections &&
+                            matchScore(candidate.detection, other.value) != null
+                    }
+                }
                 ?.map { candidate ->
                     candidate to centerDistance(candidate.detection, detection)
                 }
@@ -73,7 +83,7 @@ internal class ProtectionTracker(
 
             // Preserve the protection decision even when a later frame briefly
             // changes the class assigned to the same person.
-            track.detection = stabilize(track.detection, detection).copy(
+            track.detection = smooth(track.detection, detection).copy(
                 shouldBlur = true,
                 protectionId = track.id,
             )
@@ -264,36 +274,6 @@ internal class ProtectionTracker(
         )
     }
 
-    /**
-     * Detail tiles can return a tighter portion of the same body. Prefer the
-     * larger single observation only when one box is genuinely nested inside
-     * the other. Never union partially overlapping observations: repeating
-     * that operation makes the region grow permanently across the screen.
-     */
-    private fun stabilize(previous: Detection, current: Detection): Detection {
-        val previousArea = area(previous)
-        val currentArea = area(current)
-        val largerArea = max(previousArea, currentArea)
-        val sizeRatio = if (largerArea > 0F) {
-            min(previousArea, currentArea) / largerArea
-        } else {
-            1F
-        }
-        val isNestedTileExtent =
-            sizeRatio <= MAX_TILE_EXTENT_SIZE_RATIO &&
-                overlapOverSmallerArea(previous, current) >= STABLE_TILE_OVERLAP
-        if (isNestedTileExtent) {
-            val largerObservation = if (previousArea >= currentArea) previous else current
-            return current.copy(
-                x1 = largerObservation.x1,
-                y1 = largerObservation.y1,
-                x2 = largerObservation.x2,
-                y2 = largerObservation.y2,
-            )
-        }
-        return smooth(previous, current)
-    }
-
     private companion object {
         // Four changed observations let independently detected people coexist
         // through a full four-region cycle. Navigation and scroll events still
@@ -304,8 +284,6 @@ internal class ProtectionTracker(
         const val SAME_FRAME_DUPLICATE_IOU = 0.60F
         const val SAME_FRAME_DUPLICATE_CONTAINMENT = 0.85F
         const val SAME_FRAME_DUPLICATE_CENTER_DISTANCE = 0.40F
-        const val STABLE_TILE_OVERLAP = 0.85F
-        const val MAX_TILE_EXTENT_SIZE_RATIO = 0.75F
         const val MAX_CENTER_DISTANCE = 0.35F
         // An absolute screen-distance limit alone can associate two separate
         // image cards in the same column. Scale the fallback by the boxes too:

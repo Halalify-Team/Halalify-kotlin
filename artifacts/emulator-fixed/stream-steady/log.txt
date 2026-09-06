@@ -1,0 +1,105 @@
+--------- beginning of main
+09-06 17:07:29.131  5619  5876 D HalalifyVision: inference_ms=132 raw=4 reason=CONTENT_CHANGED
+09-06 17:07:29.686  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:30.074  5619  5876 D HalalifyVision: inference_ms=386 raw=4 reason=CONTENT_CHANGED
+09-06 17:07:30.088  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:30.464  5619  5876 D HalalifyVision: inference_ms=375 raw=7 reason=CONTENT_CHANGED
+09-06 17:07:30.478  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:30.846  5619  5876 D HalalifyVision: inference_ms=367 raw=7 reason=CONTENT_CHANGED
+09-06 17:07:30.855  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:31.506  5619  5876 D HalalifyVision: inference_ms=649 raw=6 reason=CONTENT_CHANGED
+09-06 17:07:31.511  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:31.956  5619  5876 D HalalifyVision: inference_ms=445 raw=5 reason=CONTENT_CHANGED
+09-06 17:07:31.957  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:32.276  5619  5876 D HalalifyVision: inference_ms=318 raw=6 reason=CONTENT_CHANGED
+09-06 17:07:32.277  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:32.526  5619  5876 D HalalifyVision: inference_ms=249 raw=3 reason=CONTENT_CHANGED
+09-06 17:07:32.527  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:32.761  5619  5876 D HalalifyVision: inference_ms=234 raw=3 reason=CONTENT_CHANGED
+09-06 17:07:32.766  5619  5876 D HalalifyVision: detections female=0 male=1 nsfw=0 blurred=2
+09-06 17:07:32.777  5619  5619 D HalalifyOverlay: protected region[0] id=1 bounds=Rect(122, 0 - 639, 314) filtered=true redacted=false restored=0 preserved=false type=2032 alpha=1.0
+09-06 17:07:32.777  5619  5619 D HalalifyOverlay: protected region[1] id=3 bounds=Rect(13, 906 - 535, 1563) filtered=true redacted=false restored=0 preserved=false type=2032 alpha=1.0
+09-06 17:07:33.117  5619  5876 D HalalifyVision: inference_ms=315 raw=3 reason=STABILIZATION
+09-06 17:07:33.119  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:33.325  5619  5876 D HalalifyVision: inference_ms=206 raw=3 reason=CONTENT_CHANGED
+09-06 17:07:33.325  5619  5876 D HalalifyVision: detections female=0 male=1 nsfw=0 blurred=0
+09-06 17:07:33.542  5619  5876 D HalalifyVision: inference_ms=134 raw=3 reason=STABILIZATION
+09-06 17:07:33.542  5619  5876 D HalalifyVision: detections female=0 male=1 nsfw=0 blurred=0
+09-06 17:07:34.173  5619  5876 D HalalifyVision: inference_ms=325 raw=3 reason=CONTENT_CHANGED
+09-06 17:07:34.174  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:34.376  5619  5876 D HalalifyVision: inference_ms=202 raw=4 reason=CONTENT_CHANGED
+09-06 17:07:34.381  5619  5876 D HalalifyVision: detections female=1 male=1 nsfw=0 blurred=1
+09-06 17:07:34.407  5619  5619 D HalalifyOverlay: added pass-through protected region window type=2032 alpha=1.0
+09-06 17:07:34.408  5619  5619 D HalalifyOverlay: protected region[0] id=1 bounds=Rect(21, 1400 - 735, 2060) filtered=true redacted=false restored=0 preserved=false type=2032 alpha=1.0
+09-06 17:07:34.901  5619  5876 D HalalifyVision: inference_ms=450 raw=5 reason=STABILIZATION
+09-06 17:07:34.905  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:35.026  5619  5876 D HalalifyVision: inference_ms=121 raw=4 reason=CONTENT_CHANGED
+09-06 17:07:35.029  5619  5876 D HalalifyVision: detections female=1 male=1 nsfw=0 blurred=1
+09-06 17:07:35.030  5619  5619 D HalalifyOverlay: protected region[0] id=1 bounds=Rect(21, 1400 - 732, 2057) filtered=true redacted=false restored=0 preserved=false type=2032 alpha=1.0
+09-06 17:07:35.237  5619  5876 D HalalifyVision: inference_ms=146 raw=4 reason=STABILIZATION
+09-06 17:07:35.237  5619  5876 D HalalifyVision: detections female=1 male=1 nsfw=0 blurred=1
+09-06 17:07:36.170  5619  5876 D HalalifyVision: inference_ms=475 raw=5 reason=CONTENT_CHANGED
+09-06 17:07:36.175  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:36.547  5619  5876 D HalalifyVision: inference_ms=372 raw=5 reason=CONTENT_CHANGED
+09-06 17:07:36.549  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:36.726  5619  5876 D HalalifyVision: inference_ms=177 raw=3 reason=CONTENT_CHANGED
+09-06 17:07:36.727  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:37.004  5619  5876 D HalalifyVision: inference_ms=276 raw=3 reason=CONTENT_CHANGED
+09-06 17:07:37.010  5619  5876 D HalalifyVision: detections female=1 male=1 nsfw=0 blurred=1
+09-06 17:07:37.026  5619  5619 D HalalifyOverlay: protected region[0] id=1 bounds=Rect(21, 836 - 758, 1499) filtered=true redacted=false restored=0 preserved=false type=2032 alpha=1.0
+09-06 17:07:37.331  5619  5876 D HalalifyVision: inference_ms=306 raw=3 reason=STABILIZATION
+09-06 17:07:37.335  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:37.974  5619  5876 D HalalifyVision: inference_ms=639 raw=3 reason=CONTENT_CHANGED
+09-06 17:07:37.976  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:38.294  5619  5876 D HalalifyVision: inference_ms=318 raw=5 reason=CONTENT_CHANGED
+09-06 17:07:38.296  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:38.649  5619  5876 D HalalifyVision: inference_ms=354 raw=2 reason=CONTENT_CHANGED
+09-06 17:07:38.660  5619  5876 D HalalifyVision: detections female=1 male=0 nsfw=0 blurred=1
+09-06 17:07:38.661  5619  5619 D HalalifyOverlay: protected region[0] id=1 bounds=Rect(16, 296 - 805, 961) filtered=true redacted=false restored=0 preserved=false type=2032 alpha=1.0
+09-06 17:07:39.007  5619  5876 D HalalifyVision: inference_ms=322 raw=2 reason=STABILIZATION
+09-06 17:07:39.010  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:39.287  5619  5876 D HalalifyVision: inference_ms=278 raw=2 reason=CONTENT_CHANGED
+09-06 17:07:39.291  5619  5876 D HalalifyVision: detections female=1 male=0 nsfw=0 blurred=1
+09-06 17:07:39.292  5619  5619 D HalalifyOverlay: protected region[0] id=1 bounds=Rect(16, 296 - 805, 961) filtered=true redacted=false restored=0 preserved=false type=2032 alpha=1.0
+09-06 17:07:40.409  5619  5876 D HalalifyVision: inference_ms=561 raw=4 reason=CONTENT_CHANGED
+09-06 17:07:40.410  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:40.672  5619  5876 D HalalifyVision: inference_ms=261 raw=0 reason=CONTENT_CHANGED
+09-06 17:07:40.674  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:40.964  5619  5876 D HalalifyVision: inference_ms=290 raw=0 reason=CONTENT_CHANGED
+09-06 17:07:40.969  5619  5876 D HalalifyVision: detections female=0 male=0 nsfw=0 blurred=1
+09-06 17:07:40.969  5619  5619 D HalalifyOverlay: protected region[0] id=1 bounds=Rect(18, 0 - 807, 618) filtered=true redacted=false restored=0 preserved=false type=2032 alpha=1.0
+09-06 17:07:41.045  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:41.183  5619  5876 D HalalifyVision: inference_ms=137 raw=0 reason=CONTENT_CHANGED
+09-06 17:07:41.183  5619  5876 D HalalifyVision: detections female=0 male=0 nsfw=0 blurred=0
+09-06 17:07:41.401  5619  5876 D HalalifyVision: inference_ms=138 raw=0 reason=STABILIZATION
+09-06 17:07:41.401  5619  5876 D HalalifyVision: detections female=0 male=0 nsfw=0 blurred=0
+09-06 17:07:42.890  5619  5876 D HalalifyVision: inference_ms=508 raw=0 reason=CONTENT_CHANGED
+09-06 17:07:42.892  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:43.031  5619  5876 D HalalifyVision: inference_ms=139 raw=0 reason=CONTENT_CHANGED
+09-06 17:07:43.032  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:43.569  5619  5876 D HalalifyVision: inference_ms=537 raw=0 reason=CONTENT_CHANGED
+09-06 17:07:43.572  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:43.949  5619  5876 D HalalifyVision: inference_ms=376 raw=0 reason=CONTENT_CHANGED
+09-06 17:07:43.955  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:44.152  5619  5876 D HalalifyVision: inference_ms=197 raw=0 reason=CONTENT_CHANGED
+09-06 17:07:44.154  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:44.415  5619  5876 D HalalifyVision: inference_ms=262 raw=0 reason=CONTENT_CHANGED
+09-06 17:07:44.418  5619  5876 D HalalifyVision: detections female=0 male=0 nsfw=0 blurred=0
+09-06 17:07:44.705  5619  5876 D HalalifyVision: inference_ms=236 raw=0 reason=STABILIZATION
+09-06 17:07:44.706  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:45.142  5619  5876 D HalalifyVision: inference_ms=436 raw=0 reason=CONTENT_CHANGED
+09-06 17:07:45.144  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:45.506  5619  5876 D HalalifyVision: inference_ms=362 raw=0 reason=CONTENT_CHANGED
+09-06 17:07:45.508  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:45.930  5619  5876 D HalalifyVision: inference_ms=422 raw=0 reason=CONTENT_CHANGED
+09-06 17:07:45.938  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:46.118  5619  5876 D HalalifyVision: inference_ms=179 raw=0 reason=CONTENT_CHANGED
+09-06 17:07:46.118  5619  5876 D HalalifyVision: detections female=0 male=0 nsfw=0 blurred=0
+09-06 17:07:46.540  5619  5876 D HalalifyVision: inference_ms=291 raw=0 reason=CONTENT_CHANGED
+09-06 17:07:46.541  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:07:46.650  5619  5876 D HalalifyVision: inference_ms=109 raw=1 reason=CONTENT_CHANGED
+09-06 17:07:46.653  5619  5876 D HalalifyVision: detections female=1 male=0 nsfw=0 blurred=1
+09-06 17:07:46.657  5619  5619 D HalalifyOverlay: added pass-through protected region window type=2032 alpha=1.0
+09-06 17:07:46.657  5619  5619 D HalalifyOverlay: protected region[0] id=2 bounds=Rect(34, 904 - 1010, 1854) filtered=true redacted=false restored=0 preserved=false type=2032 alpha=1.0
+09-06 17:07:47.226  5619  5876 D HalalifyVision: inference_ms=499 raw=1 reason=STABILIZATION
+09-06 17:07:47.228  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.

@@ -24,6 +24,8 @@ else()
 endif()
 
 if(ANDROID)
+    # Keep pixel preprocessing fast in the debug APK used for device testing.
+    target_compile_options(halalify_vision_core PRIVATE -O2)
     if(NOT DEFINED TFLITE_NATIVE_DIR)
         message(FATAL_ERROR "TFLITE_NATIVE_DIR must point to the extracted LiteRT AAR.")
     endif()
@@ -53,7 +55,7 @@ if(ANDROID)
     target_compile_definitions(halalify_litert_backend PRIVATE
             TFLITE_IN_GMSCORE
             TFLITE_WITH_STABLE_ABI)
-    target_compile_options(halalify_litert_backend PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(halalify_litert_backend PRIVATE -O2 -Wall -Wextra -Wpedantic)
     target_link_libraries(halalify_litert_backend
             PUBLIC halalify_vision_core
             PRIVATE tensorflowlite_jni_gms_client)

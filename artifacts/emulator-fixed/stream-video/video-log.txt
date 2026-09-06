@@ -1,0 +1,42 @@
+--------- beginning of main
+09-06 17:05:15.327  5619  5876 D HalalifyVision: inference_ms=584 raw=3 reason=CONTENT_CHANGED
+09-06 17:05:15.329  5619  5876 D HalalifyVision: detections female=0 male=2 nsfw=0 blurred=0
+09-06 17:05:15.555  5619  5876 D HalalifyVision: Analyzing changed content while retaining visible protection.
+09-06 17:05:16.725  5619  5876 D HalalifyVision: inference_ms=1169 raw=4 reason=CONTENT_CHANGED
+09-06 17:05:16.725  5619  5876 D HalalifyVision: detections female=0 male=4 nsfw=0 blurred=0
+09-06 17:05:17.622  5619  5876 D HalalifyVision: inference_ms=845 raw=3 reason=CONTENT_CHANGED
+09-06 17:05:17.622  5619  5876 D HalalifyVision: detections female=0 male=3 nsfw=0 blurred=0
+09-06 17:05:18.727  5619  5876 D HalalifyVision: inference_ms=1032 raw=4 reason=CONTENT_CHANGED
+09-06 17:05:18.727  5619  5876 D HalalifyVision: detections female=0 male=4 nsfw=0 blurred=0
+09-06 17:05:19.538  5619  5876 D HalalifyVision: inference_ms=781 raw=4 reason=CONTENT_CHANGED
+09-06 17:05:19.539  5619  5876 D HalalifyVision: detections female=0 male=4 nsfw=0 blurred=0
+09-06 17:05:20.771  5619  5876 D HalalifyVision: inference_ms=1163 raw=2 reason=CONTENT_CHANGED
+09-06 17:05:20.787  5619  5876 D HalalifyVision: detections female=1 male=0 nsfw=0 blurred=1
+09-06 17:05:20.799  5619  5619 D HalalifyOverlay: added pass-through protected region window type=2032 alpha=1.0
+09-06 17:05:20.800  5619  5619 D HalalifyOverlay: protected region[0] id=1 bounds=Rect(83, 834 - 1018, 2298) filtered=true redacted=false restored=0 preserved=false type=2032 alpha=1.0
+09-06 17:05:21.661  5619  5876 D HalalifyVision: inference_ms=869 raw=4 reason=CONTENT_CHANGED
+09-06 17:05:21.661  5619  5876 D HalalifyVision: detections female=0 male=3 nsfw=0 blurred=1
+09-06 17:05:22.361  5619  5876 D HalalifyVision: inference_ms=600 raw=5 reason=CONTENT_CHANGED
+09-06 17:05:22.378  5619  5876 D HalalifyVision: detections female=1 male=3 nsfw=0 blurred=1
+09-06 17:05:22.390  5619  5619 D HalalifyOverlay: protected region[0] id=1 bounds=Rect(322, 1018 - 1080, 2280) filtered=true redacted=false restored=0 preserved=false type=2032 alpha=1.0
+09-06 17:05:22.930  5619  5876 D HalalifyVision: inference_ms=544 raw=3 reason=CONTENT_CHANGED
+09-06 17:05:22.942  5619  5876 D HalalifyVision: detections female=1 male=1 nsfw=0 blurred=1
+09-06 17:05:22.943  5619  5619 D HalalifyOverlay: protected region[0] id=1 bounds=Rect(345, 969 - 989, 2247) filtered=true redacted=false restored=0 preserved=false type=2032 alpha=1.0
+09-06 17:05:23.770  5619  5876 D HalalifyVision: inference_ms=820 raw=0 reason=CONTENT_CHANGED
+09-06 17:05:23.770  5619  5876 D HalalifyVision: detections female=0 male=0 nsfw=0 blurred=1
+09-06 17:05:24.194  5619  5876 D HalalifyVision: inference_ms=367 raw=0 reason=CONTENT_CHANGED
+09-06 17:05:24.194  5619  5876 D HalalifyVision: detections female=0 male=0 nsfw=0 blurred=0
+09-06 17:05:25.152  5619  5876 D HalalifyVision: inference_ms=884 raw=4 reason=CONTENT_CHANGED
+09-06 17:05:25.156  5619  5876 D HalalifyVision: detections female=1 male=3 nsfw=0 blurred=1
+09-06 17:05:25.170  5619  5619 D HalalifyOverlay: added pass-through protected region window type=2032 alpha=1.0
+09-06 17:05:25.171  5619  5619 D HalalifyOverlay: protected region[0] id=2 bounds=Rect(278, 922 - 1044, 2195) filtered=true redacted=false restored=0 preserved=false type=2032 alpha=1.0
+09-06 17:05:25.978  5619  5876 D HalalifyVision: inference_ms=747 raw=4 reason=CONTENT_CHANGED
+09-06 17:05:25.982  5619  5876 D HalalifyVision: detections female=1 male=2 nsfw=0 blurred=1
+09-06 17:05:25.984  5619  5619 D HalalifyOverlay: protected region[0] id=2 bounds=Rect(262, 922 - 922, 2228) filtered=true redacted=false restored=0 preserved=false type=2032 alpha=1.0
+09-06 17:05:26.513  5619  5876 D HalalifyVision: inference_ms=452 raw=4 reason=CONTENT_CHANGED
+09-06 17:05:26.530  5619  5876 D HalalifyVision: detections female=1 male=2 nsfw=0 blurred=1
+09-06 17:05:26.766  5619  5619 D HalalifyOverlay: protected region[0] id=2 bounds=Rect(278, 940 - 841, 2106) filtered=true redacted=false restored=0 preserved=false type=2032 alpha=1.0
+09-06 17:05:27.444  5619  5876 D HalalifyVision: inference_ms=674 raw=0 reason=CONTENT_CHANGED
+09-06 17:05:27.444  5619  5876 D HalalifyVision: detections female=0 male=0 nsfw=0 blurred=1
+09-06 17:05:28.051  5619  5876 D HalalifyVision: inference_ms=509 raw=0 reason=CONTENT_CHANGED
+09-06 17:05:28.051  5619  5876 D HalalifyVision: detections female=0 male=0 nsfw=0 blurred=0

@@ -90,8 +90,12 @@ internal class FrameActivityDetector(
         // motion immediately.
         const val DEFAULT_CHANGED_PIXEL_RATIO = 0.01F
         const val DEFAULT_CHANNEL_DIFFERENCE = 32
-        const val DEFAULT_SAFETY_REFRESH_MS = 5_000L
-        const val DEFAULT_BURST_ANALYSES = 3
+        // Real screen motion is detected immediately. A slower fallback keeps
+        // static pages safe without waking two detector interpreters every 5s.
+        const val DEFAULT_SAFETY_REFRESH_MS = 10_000L
+        // The atomic portrait follow-up covers both detail tiles, so one is
+        // sufficient and still satisfies initial confirmation.
+        const val DEFAULT_BURST_ANALYSES = 2
         const val DEFAULT_BURST_INTERVAL_MS = 150L
     }
 }

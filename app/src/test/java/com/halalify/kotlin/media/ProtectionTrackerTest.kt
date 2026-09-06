@@ -329,7 +329,7 @@ class ProtectionTrackerTest {
     }
 
     @Test
-    fun `nested tile detection keeps one stable enclosing subject`() {
+    fun `nested update follows the latest tighter subject box`() {
         val tracker = ProtectionTracker()
         val fullFrame = detection(shouldBlur = true)
         val first = tracker.update(listOf(fullFrame)).single()
@@ -344,10 +344,10 @@ class ProtectionTrackerTest {
 
         assertEquals(1, refreshed.size)
         assertEquals(first.protectionId, refreshed.single().protectionId)
-        assertEquals(fullFrame.x1, refreshed.single().x1, 0.0001F)
-        assertEquals(fullFrame.y1, refreshed.single().y1, 0.0001F)
-        assertEquals(fullFrame.x2, refreshed.single().x2, 0.0001F)
-        assertEquals(fullFrame.y2, refreshed.single().y2, 0.0001F)
+        assertEquals(detailTile.x1, refreshed.single().x1, 0.0001F)
+        assertEquals(detailTile.y1, refreshed.single().y1, 0.0001F)
+        assertEquals(detailTile.x2, refreshed.single().x2, 0.0001F)
+        assertEquals(detailTile.y2, refreshed.single().y2, 0.0001F)
     }
 
     @Test
@@ -513,6 +513,25 @@ class ProtectionTrackerTest {
         assertEquals(thirdTile.y1, protected.y1, 0.0001F)
         assertEquals(thirdTile.x2, protected.x2, 0.0001F)
         assertEquals(thirdTile.y2, protected.y2, 0.0001F)
+    }
+
+    @Test
+    fun `fast reassociation reserves another persons direct match`() {
+        val tracker = ProtectionTracker()
+        val left = detection(shouldBlur = true).copy(
+            x1 = 0.10F, x2 = 0.20F, y1 = 0.30F, y2 = 0.45F,
+        )
+        val right = left.copy(x1 = 0.60F, x2 = 0.70F, confidence = 0.80F)
+        val initial = tracker.update(listOf(left, right))
+        val moved = left.copy(x1 = 0.40F, x2 = 0.50F, confidence = 0.95F)
+
+        val result = tracker.update(
+            listOf(moved, right), contentChanged = true, allowStaleReassociation = true,
+        )
+
+        assertEquals(2, result.size)
+        assertEquals(moved.x1, result.single { it.protectionId == initial[0].protectionId }.x1, 0.0001F)
+        assertEquals(right.x1, result.single { it.protectionId == initial[1].protectionId }.x1, 0.0001F)
     }
 
     private fun detection(

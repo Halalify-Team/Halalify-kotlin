@@ -13,6 +13,12 @@ An Android prototype for on-device content blur. Users select one visual model c
 - The Android playback-audio monitor runs the packaged YAMNet music detector and streaming DTLN speech separator on-device. The Music isolation source action also decodes a selected local audio/video file or a direct HTTP(S) MP4/M4A URL, writes the DTLN speech stem as AAC, and saves a new file under Movies/Music > Halalify. Video samples are retained while only the audio track is replaced.
 - The model stays on device. Captured preview frames are not persisted or uploaded.
 
+## Live visual capture
+
+An active protection session first uses the latest-frame MediaProjection stream. Choosing a single app in Android's sharing dialog avoids capturing Halalify's overlay. On Android 14 and newer, if the stream contains black redaction inside the protected regions, capture switches to the enabled accessibility service's foreground-window screenshot API. The switch preserves visible protection, window screenshot bounds are mapped to display coordinates, and only one frame is processed at a time. Images remain in memory and are not saved or uploaded by the app. Android-protected windows are not bypassed.
+
+Android 10?13 retain the MediaProjection path; secure overlays can hide subjects from that input, so tracking there remains limited. The detector produces rectangular person boxes, not body segmentation masks. Fast motion and model classification errors can still leave imperfect coverage.
+
 ## Current limitation
 
 Device-level blur requires the explicit Android display-over-other-apps permission. Application overlays remain below critical system windows such as the status bar and keyboard, and Android protected surfaces may also be absent from MediaProjection captures. Coordinate, rotation, and OEM behavior still require broader device testing.

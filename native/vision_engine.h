@@ -38,6 +38,7 @@ private:
     std::vector<float> parallel_output_;
     std::string last_error_;
     bool initialized_ = false;
+    bool fast_probe_pending_ = true;
 };
 
 }  // namespace halalify

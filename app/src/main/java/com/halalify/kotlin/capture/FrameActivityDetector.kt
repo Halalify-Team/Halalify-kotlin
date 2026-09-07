@@ -59,6 +59,12 @@ internal class FrameActivityDetector(
         remainingBurstAnalyses = 0
     }
 
+    /** Large scene cuts invalidate old coordinates before another model pass. */
+    fun isSceneReplacement(sample: IntArray): Boolean {
+        val previous = baseline ?: return false
+        return previous.size == sample.size && changedRatio(previous, sample) >= 0.70F
+    }
+
     private fun changedRatio(previous: IntArray, current: IntArray): Float {
         if (current.isEmpty()) return 0F
         var changed = 0
@@ -93,8 +99,7 @@ internal class FrameActivityDetector(
         // Real screen motion is detected immediately. A slower fallback keeps
         // static pages safe without waking two detector interpreters every 5s.
         const val DEFAULT_SAFETY_REFRESH_MS = 10_000L
-        // The atomic portrait follow-up covers both detail tiles, so one is
-        // sufficient and still satisfies initial confirmation.
+        // One full-frame follow-up confirms weak initial observations.
         const val DEFAULT_BURST_ANALYSES = 2
         const val DEFAULT_BURST_INTERVAL_MS = 150L
     }

@@ -2,10 +2,12 @@ package com.halalify.kotlin.media
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import java.io.Closeable
 import java.util.concurrent.CopyOnWriteArraySet
 
@@ -26,6 +28,9 @@ internal class PrivacyOverlayAccessibilityService : AccessibilityService() {
     private var lastPotentialContentReplacementAtMs = Long.MIN_VALUE
     private var lastPotentialContentReplacementPackageName: String? = null
     private var chromeTabOverviewActive = false
+    private var activeWindowId: Int? = null
+    private var activeWindowBounds: Rect? = null
+    private var hasObservedWindow = false
     private val settledContentDiscard = Runnable {
         lastPotentialContentReplacementAtMs = Long.MIN_VALUE
         lastPotentialContentReplacementPackageName = null
@@ -51,15 +56,22 @@ internal class PrivacyOverlayAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         cancelSettledContentDiscard()
         cancelSettledScrollRefresh()
+        hasObservedWindow = false
+        observeActiveWindow()
         TrustedOverlayHost.connect(this)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            observeActiveWindow()
+            return
+        }
         val sourcePackageName = event.packageName
             ?.toString()
             ?.takeIf(String::isNotBlank)
             ?: return
-        if (sourcePackageName == packageName) return
+        if (sourcePackageName == packageName &&
+            event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
 
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
@@ -67,8 +79,7 @@ internal class PrivacyOverlayAccessibilityService : AccessibilityService() {
                 val sourceClassName = event.className?.toString()
                 val resumedAfterLeavingChromeOverview =
                     chromeTabOverviewActive &&
-                        !isChromePackage(sourcePackageName) &&
-                        sourceClassName?.endsWith("Activity") == true
+                        !isChromePackage(sourcePackageName)
                 if (resumedAfterLeavingChromeOverview) {
                     chromeTabOverviewActive = false
                     TrustedOverlayHost.setContentAnalysisSuspended(false)
@@ -90,6 +101,7 @@ internal class PrivacyOverlayAccessibilityService : AccessibilityService() {
                 lastWindowClassName = sourceClassName
                 lastWindowStateEventAtMs = event.eventTime
                 if (!discardExistingProtection) return
+                cancelSettledContentDiscard()
                 lastTrackedContentEventAtMs = event.eventTime
                 if (!resumedAfterLeavingChromeOverview) {
                     TrustedOverlayHost.invalidateContent(discardExistingProtection = true)
@@ -98,19 +110,19 @@ internal class PrivacyOverlayAccessibilityService : AccessibilityService() {
 
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
                 lastWindowPackageName = sourcePackageName
-                if (
-                    !shouldRefreshProtectionAfterScroll(
+                val deltaX = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) event.scrollDeltaX else 0
+                val deltaY = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) event.scrollDeltaY else 0
+                if (!shouldRefreshProtectionAfterScroll(
                         sdkInt = Build.VERSION.SDK_INT,
-                        scrollDeltaX = event.scrollDeltaX,
-                        scrollDeltaY = event.scrollDeltaY,
-                    )
-                ) return
+                        scrollDeltaX = deltaX,
+                        scrollDeltaY = deltaY,
+                    )) return
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     // Accessibility reports how far the scroll position moved;
                     // visible content moves in the opposite direction.
                     TrustedOverlayHost.moveContentBy(
-                        deltaX = -event.scrollDeltaX,
-                        deltaY = -event.scrollDeltaY,
+                        deltaX = -deltaX,
+                        deltaY = -deltaY,
                     )
                 }
                 val startsNewInteraction =
@@ -141,6 +153,7 @@ internal class PrivacyOverlayAccessibilityService : AccessibilityService() {
                         contentDescription = contentDescription,
                     )
                 ) {
+                    cancelSettledContentDiscard()
                     chromeTabOverviewActive = true
                     lastWindowPackageName = sourcePackageName
                     lastTrackedContentEventAtMs = event.eventTime
@@ -203,7 +216,9 @@ internal class PrivacyOverlayAccessibilityService : AccessibilityService() {
                     mainHandler.removeCallbacks(settledContentDiscard)
                     mainHandler.postDelayed(
                         settledContentDiscard,
-                        CONTENT_SETTLE_DELAY_MS,
+                        minOf(CONTENT_SETTLE_DELAY_MS,
+                            (lastPotentialContentReplacementAtMs + MAX_CONTENT_SETTLE_MS - event.eventTime)
+                                .coerceAtLeast(0L)),
                     )
                 }
             }
@@ -224,6 +239,23 @@ internal class PrivacyOverlayAccessibilityService : AccessibilityService() {
         cancelSettledScrollRefresh()
         TrustedOverlayHost.disconnect(this)
         super.onDestroy()
+    }
+
+    private fun observeActiveWindow() {
+        val window = windows.firstOrNull {
+            it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isActive
+        }
+        val bounds = window?.let { Rect().also(it::getBoundsInScreen) }
+        if (hasObservedWindow && activeWindowId == window?.id && activeWindowBounds == bounds) return
+        val changed = hasObservedWindow
+        hasObservedWindow = true
+        activeWindowId = window?.id
+        activeWindowBounds = bounds
+        if (changed) {
+            cancelSettledContentDiscard()
+            cancelSettledScrollRefresh()
+            TrustedOverlayHost.invalidateContent(discardExistingProtection = true)
+        }
     }
 
     private fun markPotentialContentReplacement(
@@ -252,7 +284,8 @@ internal class PrivacyOverlayAccessibilityService : AccessibilityService() {
         // Window-content changes are used only after a user click/text edit and
         // are debounced, so ordinary animations cannot churn stable protection.
         const val CONTENT_EVENT_QUIET_GAP_MS = 350L
-        const val CONTENT_SETTLE_DELAY_MS = 500L
+        const val CONTENT_SETTLE_DELAY_MS = 150L
+        const val MAX_CONTENT_SETTLE_MS = 500L
         const val SCROLL_SETTLE_DELAY_MS = 450L
     }
 }
@@ -416,7 +449,7 @@ internal object TrustedOverlayHost {
         if (service === accessibilityService) {
             service = null
             contentAnalysisSuspended = false
-            invalidateContent()
+            invalidateContent(discardExistingProtection = true)
         }
     }
 

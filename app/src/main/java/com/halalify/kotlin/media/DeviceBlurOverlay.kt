@@ -26,7 +26,7 @@ private const val MAX_UNTRUSTED_PASS_THROUGH_OPACITY = 0.8F
 
 internal interface ProtectionOverlay : Closeable {
     /** Takes ownership of every bitmap in [regions]. */
-    fun update(regions: List<OverlayRegion>)
+    fun update(regions: List<OverlayRegion>, isCurrent: () -> Boolean = { true })
 
     /** Moves the currently visible regions with scrolled screen content. */
     fun offset(deltaX: Int, deltaY: Int) = Unit
@@ -60,6 +60,11 @@ internal class DeviceBlurOverlay(
         val protectionId: Long?,
     )
 
+    private data class PendingUpdate(
+        val regions: List<OverlayRegion>,
+        val isCurrent: () -> Boolean,
+    )
+
     private val appContext = context.applicationContext
     private var trustedAccessibilityService = TrustedOverlayHost.currentService()
     // AccessibilityService already owns the trusted overlay token. Reusing
@@ -73,15 +78,15 @@ internal class DeviceBlurOverlay(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val updateLock = Any()
 
-    private var pending: List<OverlayRegion>? = null
+    private var pending: PendingUpdate? = null
     private var updatePosted = false
     private val windows = mutableListOf<RegionWindow>()
 
     @Volatile
     private var closed = false
 
-    override fun update(regions: List<OverlayRegion>) {
-        if (closed) {
+    override fun update(regions: List<OverlayRegion>, isCurrent: () -> Boolean) {
+        if (closed || !isCurrent()) {
             regions.releaseBitmaps()
             return
         }
@@ -96,12 +101,12 @@ internal class DeviceBlurOverlay(
                     updatePosted = false
                 }
             }
-            oldPending?.releaseBitmaps()
+            oldPending?.regions?.releaseBitmaps()
             clearOnMainThread()
             return
         }
 
-        val oldPending: List<OverlayRegion>?
+        val oldPending: PendingUpdate?
         val shouldPost: Boolean
 
         synchronized(updateLock) {
@@ -111,12 +116,12 @@ internal class DeviceBlurOverlay(
             }
 
             oldPending = pending
-            pending = regions
+            pending = PendingUpdate(regions, isCurrent)
             shouldPost = !updatePosted
             updatePosted = true
         }
 
-        oldPending?.releaseBitmaps()
+        oldPending?.regions?.releaseBitmaps()
 
         if (shouldPost) {
             mainHandler.post { applyPending() }
@@ -151,7 +156,7 @@ internal class DeviceBlurOverlay(
             }
         }
 
-        oldPending?.releaseBitmaps()
+        oldPending?.regions?.releaseBitmaps()
         if (Looper.myLooper() == Looper.getMainLooper()) {
             clearOnMainThread()
         } else {
@@ -160,14 +165,17 @@ internal class DeviceBlurOverlay(
     }
 
     private fun applyPending() {
-        val regions = synchronized(updateLock) {
+        val update = synchronized(updateLock) {
             pending.also {
                 pending = null
                 updatePosted = false
             }
         } ?: return
 
-        if (closed) {
+        val regions = update.regions
+        // Navigation can happen after inference enqueues a bitmap but before
+        // the main looper draws it. Never restore that departed scene.
+        if (closed || !update.isCurrent()) {
             regions.releaseBitmaps()
             return
         }

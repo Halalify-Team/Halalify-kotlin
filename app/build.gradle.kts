@@ -24,6 +24,10 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     namespace = "com.halalify.kotlin"
     compileSdk = 36
 
@@ -95,6 +99,7 @@ dependencies {
         isTransitive = false
     }
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.16.1")
 }
 
 tasks.named("preBuild").configure {

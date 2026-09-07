@@ -26,6 +26,7 @@ internal data class RgbaFrame(
     val rowStride: Int,
     val timestampNs: Long,
     val unobscured: Boolean = false,
+    val contentGeneration: Long? = null,
 ) {
     val pixelStride: Int get() = 4
 }
@@ -38,6 +39,7 @@ internal class WindowFrameCapture(
     private val width: Int,
     private val height: Int,
     private val onFrame: (RgbaFrame) -> Unit,
+    private val contentGeneration: () -> Long,
     private val onWindowChanged: () -> Unit,
     private val onError: (String) -> Unit,
 ) : Closeable {
@@ -47,18 +49,52 @@ internal class WindowFrameCapture(
     private var frameBuffer: ByteBuffer? = null
     private var lastWindowId: Int? = null
     private var lastBounds: Rect? = null
+    private var hasObservedWindow = false
+    private var inFlight = false
+    private var lastRequestStartedAt = Long.MIN_VALUE
     private val request = Runnable { capture() }
 
     fun start() { main.post(request) }
 
+    fun requestRefresh() {
+        main.post {
+            if (!closed && !inFlight) {
+                main.removeCallbacks(request)
+                main.postDelayed(request, remainingCaptureInterval())
+            }
+        }
+    }
+
+    private fun remainingCaptureInterval(): Long =
+        if (lastRequestStartedAt == Long.MIN_VALUE) 0L else
+            (MIN_CAPTURE_INTERVAL_MS - (SystemClock.elapsedRealtime() - lastRequestStartedAt))
+                .coerceAtLeast(0L)
+
     private fun schedule(delayMs: Long = 40L) {
-        if (!closed) main.postDelayed(request, delayMs)
+        main.post {
+            inFlight = false
+            if (!closed) {
+                main.removeCallbacks(request)
+                main.postDelayed(request, maxOf(delayMs, remainingCaptureInterval()))
+            }
+        }
+    }
+
+    private fun observeWindow(id: Int?, bounds: Rect?) {
+        if (hasObservedWindow && lastWindowId == id && lastBounds == bounds) return
+        val changed = hasObservedWindow || id == null
+        hasObservedWindow = true
+        lastWindowId = id
+        lastBounds = bounds?.let(::Rect)
+        if (changed) onWindowChanged()
     }
 
     private fun capture() {
-        if (closed) return
+        if (closed || inFlight) return
+        inFlight = true
         val service = TrustedOverlayHost.currentService()
         if (service == null || TrustedOverlayHost.isContentAnalysisSuspended) {
+            observeWindow(null, null)
             schedule(350L)
             return
         }
@@ -67,14 +103,24 @@ internal class WindowFrameCapture(
             it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isActive
         }
         if (window == null) {
+            observeWindow(null, null)
             schedule(350L)
             return
         }
         val id = window.id
         val bounds = Rect().also(window::getBoundsInScreen)
-        if (bounds.isEmpty) { schedule(350L); return }
+        if (bounds.isEmpty) {
+            observeWindow(null, null)
+            schedule(350L)
+            return
+        }
+        // Observe navigation on the main looper before requesting pixels, even
+        // when the new window will reject the screenshot (for example secure apps).
+        observeWindow(id, bounds)
+        val generation = contentGeneration()
         val display = context.getRealDisplayBounds()
         val started = SystemClock.elapsedRealtime()
+        lastRequestStartedAt = started
         try {
             service.takeScreenshotOfWindow(id, service.mainExecutor,
                 object : AccessibilityService.TakeScreenshotCallback {
@@ -87,18 +133,20 @@ internal class WindowFrameCapture(
                         val currentBounds = Rect()
                         current?.getBoundsInScreen(currentBounds)
                         if (current?.id != id || currentBounds != bounds) {
+                            observeWindow(current?.id, currentBounds.takeUnless(Rect::isEmpty))
+                            hardware.close()
+                            schedule()
+                            return
+                        }
+                        if (generation != contentGeneration() || TrustedOverlayHost.isContentAnalysisSuspended) {
                             hardware.close()
                             schedule()
                             return
                         }
                         val posted = worker.post {
                             try {
-                                if (closed) return@post
-                                if (lastWindowId != id || lastBounds != bounds) {
-                                    if (lastWindowId != null) onWindowChanged()
-                                    lastWindowId = id
-                                    lastBounds = Rect(bounds)
-                                }
+                                if (closed || generation != contentGeneration() ||
+                                    TrustedOverlayHost.isContentAnalysisSuspended) return@post
                                 val wrapped = Bitmap.wrapHardwareBuffer(hardware, result.colorSpace)
                                     ?: error("Could not read the foreground window screenshot.")
                                 // Downscale before CPU readback: a 1080x2340 software
@@ -138,7 +186,8 @@ internal class WindowFrameCapture(
                                     buffer.rewind()
                                     Log.d("HalalifyVision", "window_capture_ms=${SystemClock.elapsedRealtime() - started} window=$id bounds=$bounds")
                                     onFrame(RgbaFrame(buffer, width, height, bitmap.rowBytes,
-                                        result.timestamp * 1_000_000L, unobscured = true))
+                                        result.timestamp * 1_000_000L, unobscured = true,
+                                        contentGeneration = generation))
                                 } finally {
                                     software.recycle()
                                 }
@@ -150,7 +199,7 @@ internal class WindowFrameCapture(
                                 // Android rate-limits window screenshots. Measure
                                 // from request start, including capture and inference,
                                 // to avoid alternating successful and rejected calls.
-                                schedule(maxOf(40L, 350L - (SystemClock.elapsedRealtime() - started)))
+                                schedule()
                             }
                         }
                         if (!posted) hardware.close()
@@ -158,6 +207,11 @@ internal class WindowFrameCapture(
                     override fun onFailure(errorCode: Int) {
                         if (closed) return
                         Log.w("HalalifyVision", "Window screenshot error=$errorCode")
+                        if (errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_INVALID_WINDOW ||
+                            errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW ||
+                            errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_NO_ACCESSIBILITY_ACCESS) {
+                            observeWindow(null, null)
+                        }
                         // Secure app windows stay protected by Android. Never bypass
                         // that restriction or interpret capture failure as no subject.
                         onError("Could not capture this app window (Android error $errorCode).")
@@ -178,6 +232,10 @@ internal class WindowFrameCapture(
             frameBitmap = null
             frameBuffer = null
         }
+    }
+
+    private companion object {
+        const val MIN_CAPTURE_INTERVAL_MS = 350L
     }
 }
 

@@ -6,6 +6,28 @@ import org.junit.Test
 
 class FrameActivityDetectorTest {
     @Test
+    fun `large scene cut is recognized without running or consuming an analysis`() {
+        val detector = FrameActivityDetector()
+        detector.analysisReason(IntArray(100) { 0x101010 }, 0L)
+        val newPage = IntArray(100) { 0xEEEEEE }
+        assertEquals(true, detector.isSceneReplacement(newPage))
+        assertEquals(FrameAnalysisReason.CONTENT_CHANGED, detector.analysisReason(newPage, 50L))
+    }
+
+    @Test
+    fun `small animation and mostly masked frames are not scene replacements`() {
+        val detector = FrameActivityDetector()
+        val original = IntArray(100) { 0x101010 }
+        detector.analysisReason(original, 0L)
+        assertEquals(false, detector.isSceneReplacement(original.copyOf().apply {
+            repeat(10) { this[it] = 0xEEEEEE }
+        }))
+        detector.reset()
+        detector.analysisReason(IntArray(100) { if (it < 80) -1 else 0x101010 }, 0L)
+        assertEquals(false, detector.isSceneReplacement(IntArray(100) { 0xEEEEEE }))
+    }
+
+    @Test
     fun `new screen runs a short analysis burst then becomes idle`() {
         val detector = FrameActivityDetector(
             burstAnalyses = 3,

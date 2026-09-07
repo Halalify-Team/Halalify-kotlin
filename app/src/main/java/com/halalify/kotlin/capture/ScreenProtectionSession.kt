@@ -159,13 +159,8 @@ internal class ScreenProtectionSession(
         windowCapture = WindowFrameCapture(
             context, handler, captureWidth, captureHeight,
             onFrame = ::analyzeFrame,
-            onWindowChanged = {
-                protectionTracker.reset()
-                newProtectionConfirmation.reset()
-                frameActivityDetector.reset()
-                overlay.update(emptyList())
-                lastRenderedDetections = emptyList()
-            },
+            contentGeneration = requestedContentGeneration::get,
+            onWindowChanged = { requestContentAnalysis(true, true) },
             onError = { message -> statePublisher.updateState { it.copy(message = message) } },
         ).also { it.start() }
     }
@@ -173,18 +168,19 @@ internal class ScreenProtectionSession(
     fun onProjectionVisibilityChanged(visible: Boolean) {
         if (windowCapture != null || closed) return
         projectionContentVisible = visible
-        if (!visible) overlay.update(emptyList())
-        requestContentAnalysis(true, false)
+        requestContentAnalysis(true, true)
     }
 
     private fun onImageAvailable(source: ImageReader) {
+        val contentGeneration = requestedContentGeneration.get()
         val image = source.acquireLatestImage() ?: return
         try {
             val plane = image.planes.firstOrNull() ?: return
             if (plane.pixelStride != RGBA_PIXEL_STRIDE) return
             if (!projectionContentVisible || windowCapture != null || !running) return
             val frame = RgbaFrame(plane.buffer, image.width, image.height, plane.rowStride, image.timestamp,
-                unobscured = Build.VERSION.SDK_INT >= 34)
+                unobscured = Build.VERSION.SDK_INT >= 34,
+                contentGeneration = contentGeneration)
             if (Build.VERSION.SDK_INT >= 34 && TrustedOverlayHost.isConnected &&
                 projectionContainsProtectedBlack(frame, lastRenderedDetections)) {
                 startWindowCapture()
@@ -198,42 +194,39 @@ internal class ScreenProtectionSession(
 
     private fun analyzeFrame(frame: RgbaFrame) {
         try {
-            if (!running || TrustedOverlayHost.isContentAnalysisSuspended) return
+            val observedContentGeneration = frame.contentGeneration
+                ?: requestedContentGeneration.get()
+            if (!isContentCurrent(observedContentGeneration)) return
             val now = clock()
             if (now - lastChangeCheckAt < CHANGE_CHECK_INTERVAL_MS) return
             lastChangeCheckAt = now
-            applyPendingContentMovement()
-            val observedContentGeneration = requestedContentGeneration.get()
-            val externallyInvalidated = observedContentGeneration != handledContentGeneration
-            if (externallyInvalidated) {
-                if (discardExistingProtection.getAndSet(false)) {
-                    val strictReplacement = suppressDiscardedReappearance.getAndSet(false)
-                    if (strictReplacement) {
-                        recentlyDiscardedDetections = lastRenderedDetections
-                        protectionDiscardedAt = now
-                        protectionTracker.reset()
-                        replacementRefreshAnalysesRemaining = 0
-                    } else {
-                        recentlyDiscardedDetections = emptyList()
-                        // Video controls and settled scrolls are not proof that
-                        // the protected subject disappeared. Keep moved tracks
-                        // and expire them only if a complete run stays clean.
-                        replacementRefreshAnalysesRemaining =
-                            REPLACEMENT_REFRESH_ANALYSES
+            val externallyInvalidated: Boolean
+            synchronized(contentGenerationLock) {
+                if (!isContentCurrent(observedContentGeneration)) return
+                applyPendingContentMovement()
+                externallyInvalidated = observedContentGeneration != handledContentGeneration
+                if (externallyInvalidated) {
+                    if (discardExistingProtection.getAndSet(false)) {
+                        val strictReplacement = suppressDiscardedReappearance.getAndSet(false)
+                        if (strictReplacement) {
+                            recentlyDiscardedDetections = lastRenderedDetections
+                            protectionDiscardedAt = now
+                            protectionTracker.reset()
+                            lastRenderedDetections = emptyList()
+                            replacementRefreshAnalysesRemaining = 0
+                        } else {
+                            recentlyDiscardedDetections = emptyList()
+                            // Ambiguous clicks may only toggle video controls.
+                            // Retain tracks until a complete refresh stays clean.
+                            replacementRefreshAnalysesRemaining = REPLACEMENT_REFRESH_ANALYSES
+                        }
+                        newProtectionConfirmation.reset()
                     }
-                    newProtectionConfirmation.reset()
-                    // Keep the currently visible protection until this fresh
-                    // frame has completed inference. Clearing here creates an
-                    // avoidable unprotected gap after every Short swipe or
-                    // video play/pause click. renderFrame replaces the old
-                    // regions atomically with the new result (including an
-                    // empty result when the new screen needs no protection).
-                }
-                frameActivityDetector.reset()
-                lastAnalysisReason = null
-                handledContentGeneration = observedContentGeneration
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "Analyzing changed content while retaining visible protection.")
+                    lastAnalysisReason = null
+                    handledContentGeneration = observedContentGeneration
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "Analyzing content generation=$observedContentGeneration")
+                    }
                 }
             }
 
@@ -242,6 +235,23 @@ internal class ScreenProtectionSession(
                 height = frame.height,
                 protectedDetections = if (frame.unobscured) emptyList() else lastRenderedDetections,
             )
+            // Large pixel changes alone can be ordinary video motion. Require
+            // a navigation candidate as well before discarding valid tracks.
+            val sceneReplaced = frame.unobscured && replacementRefreshAnalysesRemaining > 0 &&
+                frameActivityDetector.isSceneReplacement(sample)
+            if (sceneReplaced) {
+                synchronized(contentGenerationLock) {
+                    if (!isContentCurrent(observedContentGeneration)) return
+                    protectionTracker.reset()
+                    newProtectionConfirmation.reset()
+                    recentlyDiscardedDetections = emptyList()
+                    replacementRefreshAnalysesRemaining = 0
+                    lastRenderedDetections = emptyList()
+                    lastAnalysisReason = null
+                    overlay.update(emptyList()) { isContentCurrent(observedContentGeneration) }
+                }
+            }
+            if (externallyInvalidated) frameActivityDetector.reset()
             val currentVisualSettings = visualSettings
             val currentVisualSettingsVersion = visualSettingsVersion
             val visualSettingsChanged = currentVisualSettingsVersion != renderedVisualSettingsVersion
@@ -256,7 +266,7 @@ internal class ScreenProtectionSession(
             ) return
             val activityReason = frameActivityDetector.analysisReason(sample, now)
             val contentChanged =
-                externallyInvalidated ||
+                externallyInvalidated || sceneReplaced ||
                     activityReason == FrameAnalysisReason.CONTENT_CHANGED
             val reason = if (contentChanged || visualSettingsChanged) {
                 FrameAnalysisReason.CONTENT_CHANGED
@@ -289,6 +299,11 @@ internal class ScreenProtectionSession(
             }
             val inferenceFinishedAt = clock()
             lastInferenceFinishedAt = inferenceFinishedAt
+            if (!isContentCurrent(observedContentGeneration)) {
+                frameActivityDetector.reset()
+                newProtectionConfirmation.reset()
+                return
+            }
             val discardedSuppressionActive =
                 !frame.unobscured && recentlyDiscardedDetections.isNotEmpty() &&
                     inferenceFinishedAt - protectionDiscardedAt <
@@ -311,10 +326,7 @@ internal class ScreenProtectionSession(
                 detections = eligibleRawDetections,
                 confirmationRequired = confirmationRequired,
             )
-            if (
-                !running ||
-                requestedContentGeneration.get() != observedContentGeneration
-            ) return
+            if (!isContentCurrent(observedContentGeneration)) return
 
             val hasProtectedObservation = detections.any(Detection::shouldBlur)
             val replacementRefreshAction = decideReplacementRefreshAction(
@@ -349,7 +361,7 @@ internal class ScreenProtectionSession(
                 -> 0
             }
             val overlayRenderRequired =
-                externallyInvalidated ||
+                externallyInvalidated || sceneReplaced ||
                     currentVisualSettingsVersion != renderedVisualSettingsVersion ||
                     lastRenderedStyle != currentVisualSettings.style ||
                     lastRenderedIntensity != currentVisualSettings.intensity ||
@@ -371,7 +383,7 @@ internal class ScreenProtectionSession(
                     visualSettings = currentVisualSettings,
                     visualSettingsVersion = currentVisualSettingsVersion,
                     contentGeneration = observedContentGeneration,
-                    forceOverlayRender = externallyInvalidated,
+                    forceOverlayRender = externallyInvalidated || sceneReplaced,
                 )
             } finally {
                 frameBitmap?.recycle()
@@ -410,11 +422,8 @@ internal class ScreenProtectionSession(
         }
         if (croppedBitmap == null) {
             val accepted = synchronized(contentGenerationLock) {
-                if (
-                    running &&
-                    requestedContentGeneration.get() == contentGeneration
-                ) {
-                    overlay.update(emptyList())
+                if (isContentCurrent(contentGeneration)) {
+                    overlay.update(emptyList()) { isContentCurrent(contentGeneration) }
                     true
                 } else {
                     false
@@ -440,11 +449,8 @@ internal class ScreenProtectionSession(
         // The renderer creates independent region bitmaps before the source
         // frame is recycled. The overlay owns those bitmaps from this point.
         val accepted = synchronized(contentGenerationLock) {
-            if (
-                running &&
-                requestedContentGeneration.get() == contentGeneration
-            ) {
-                overlay.update(rendered.overlayRegions)
+            if (isContentCurrent(contentGeneration)) {
+                overlay.update(rendered.overlayRegions) { isContentCurrent(contentGeneration) }
                 true
             } else {
                 false
@@ -511,12 +517,23 @@ internal class ScreenProtectionSession(
                 suppressDiscardedReappearance.set(true)
             }
             requestedContentGeneration.incrementAndGet()
-            // Leave the current overlay visible while the vision thread
-            // analyzes the replacement frame. It is safer and visually much
-            // smoother to replace a possibly shifted region after inference
-            // than to expose the screen for the duration of that inference.
+            if (shouldDiscardExistingProtection && shouldSuppressDiscardedReappearance) {
+                synchronized(contentMovementLock) {
+                    pendingContentDeltaX = 0
+                    pendingContentDeltaY = 0
+                }
+                // This path also runs while capture/inference is blocked or
+                // suspended. Removing a departed scene must never wait for AI.
+                overlay.update(emptyList())
+            }
         }
+        if (Build.VERSION.SDK_INT >= 34) windowCapture?.requestRefresh()
     }
+
+    private fun isContentCurrent(generation: Long): Boolean =
+        running && !closed && !TrustedOverlayHost.isContentAnalysisSuspended &&
+            (windowCapture != null || projectionContentVisible) &&
+            requestedContentGeneration.get() == generation
 
     private fun onContentMoved(deltaX: Int, deltaY: Int) {
         if (
@@ -527,14 +544,17 @@ internal class ScreenProtectionSession(
         ) {
             return
         }
-        overlay.offset(deltaX, deltaY)
-        synchronized(contentMovementLock) {
-            pendingContentDeltaX += deltaX
-            pendingContentDeltaY += deltaY
+        synchronized(contentGenerationLock) {
+            requestedContentGeneration.incrementAndGet()
+            overlay.offset(deltaX, deltaY)
+            synchronized(contentMovementLock) {
+                pendingContentDeltaX += deltaX
+                pendingContentDeltaY += deltaY
+            }
         }
         // Invalidate any inference that started before this scroll event. The
         // latest captured frame will analyze the content at its new position.
-        requestedContentGeneration.incrementAndGet()
+        if (Build.VERSION.SDK_INT >= 34) windowCapture?.requestRefresh()
     }
 
     private fun applyPendingContentMovement() {
@@ -584,7 +604,9 @@ internal class ScreenProtectionSession(
             contentMovementSubscription?.close()
         }
         contentMovementSubscription = null
-        closeResource("window capture") { windowCapture?.close() }
+        closeResource("window capture") {
+            if (Build.VERSION.SDK_INT >= 34) windowCapture?.close()
+        }
         windowCapture = null
         closeResource("image listener") { imageReader?.setOnImageAvailableListener(null, null) }
         closeResource("virtual display") { display?.release() }

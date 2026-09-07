@@ -69,14 +69,20 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -84,6 +90,27 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlin.math.roundToInt
 import com.halalify.kotlin.R
 import com.halalify.kotlin.capture.CaptureUiState
@@ -94,6 +121,15 @@ import com.halalify.kotlin.settings.BlurStyle
 import com.halalify.kotlin.settings.BlurTarget
 import com.halalify.kotlin.settings.MIN_BLUR_INTENSITY
 import com.halalify.kotlin.settings.normalizeBlurIntensity
+import com.halalify.kotlin.ui.theme.HalalifyTheme
+import com.halalify.kotlin.ui.theme.HeroHeadline
+import com.halalify.kotlin.ui.theme.LocalNeuShadow
+import com.halalify.kotlin.ui.theme.glow
+import com.halalify.kotlin.ui.theme.neuInset
+import com.halalify.kotlin.ui.theme.neuRaised
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.graphics.luminance
 
 private val StopRed = Color(0xFFC62828)
 private const val MUSIC_ISOLATION_AVAILABLE = false
@@ -103,38 +139,6 @@ private fun charArrayOf(vararg codePoints: Int): CharArray =
 
 private val PAYPAL_SUPPORT_URL = String(charArrayOf(0x68, 0x74, 0x74, 0x70, 0x73, 0x3a, 0x2f, 0x2f, 0x77, 0x77, 0x77, 0x2e, 0x70, 0x61, 0x79, 0x70, 0x61, 0x6c, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x70, 0x61, 0x79, 0x70, 0x61, 0x6c, 0x6d, 0x65, 0x2f, 0x48, 0x61, 0x6c, 0x61, 0x6c, 0x6c, 0x69, 0x66, 0x79))
 private val BUY_ME_A_COFFEE_SUPPORT_URL = String(charArrayOf(0x68, 0x74, 0x74, 0x70, 0x73, 0x3a, 0x2f, 0x2f, 0x62, 0x75, 0x79, 0x6d, 0x65, 0x61, 0x63, 0x6f, 0x66, 0x66, 0x65, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x68, 0x61, 0x6c, 0x61, 0x6c, 0x69, 0x66, 0x79))
-
-private val HalalifyDarkColorScheme: ColorScheme = darkColorScheme(
-    primary = Color(0xFF57D59A),
-    onPrimary = Color(0xFF003822),
-    primaryContainer = Color(0xFF104B34),
-    onPrimaryContainer = Color(0xFFD1F7E2),
-    background = Color(0xFF06140E),
-    onBackground = Color(0xFFF0F8F3),
-    surface = Color(0xFF0B2017),
-    onSurface = Color(0xFFF0F8F3),
-    surfaceVariant = Color(0xFF143326),
-    onSurfaceVariant = Color(0xFFB5C9BD),
-    outline = Color(0xFF526F60),
-    error = Color(0xFFFFB4AB),
-    errorContainer = Color(0xFF5F2024),
-)
-
-private val HalalifyLightColorScheme: ColorScheme = lightColorScheme(
-    primary = Color(0xFF0F5D3E),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFD1F3DF),
-    onPrimaryContainer = Color(0xFF073B27),
-    background = Color(0xFFF4F8F4),
-    onBackground = Color(0xFF142019),
-    surface = Color.White,
-    onSurface = Color(0xFF142019),
-    surfaceVariant = Color(0xFFE2EDE5),
-    onSurfaceVariant = Color(0xFF4B6154),
-    outline = Color(0xFF73877B),
-    error = Color(0xFFBA1A1A),
-    errorContainer = Color(0xFFFFDAD6),
-)
 
 private val AppBackground: Color
     @Composable get() = MaterialTheme.colorScheme.background
@@ -152,6 +156,13 @@ private val TextSecondary: Color
     @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 private val Outline: Color
     @Composable get() = MaterialTheme.colorScheme.outline
+
+/** Card surface — one step above the page background for a sense of layering. */
+private val AppCard: Color
+    @Composable get() = MaterialTheme.colorScheme.surfaceContainerLow
+/** Raised inner elements (icon chips, previews) — one step above a card. */
+private val AppCardRaised: Color
+    @Composable get() = MaterialTheme.colorScheme.surfaceContainerHigh
 
 private data class UiStrings(
     val quickControls: String,
@@ -189,6 +200,10 @@ private data class UiStrings(
     val openSettings: String,
     val on: String,
     val off: String,
+    val heroOn: String,
+    val heroOff: String,
+    val heroOnHint: String,
+    val heroOffHint: String,
     val musicCardTitle: String,
     val musicCardDescription: String,
     val ready: String,
@@ -265,6 +280,10 @@ private val EnglishUi = UiStrings(
     openSettings = "Open settings",
     on = "ON",
     off = "OFF",
+    heroOn = "Protection active",
+    heroOff = "Protection is off",
+    heroOnHint = "Halalify is filtering this screen on your device.",
+    heroOffHint = "Tap the power button to start protecting your screen.",
     musicCardTitle = "Remove music from a file",
     musicCardDescription = "Choose a media file or direct MP4/M4A link to create a speech-focused copy.",
     ready = "Ready",
@@ -341,6 +360,10 @@ private val ArabicUi = UiStrings(
     openSettings = "فتح الإعدادات",
     on = "تشغيل",
     off = "إيقاف",
+    heroOn = "الحماية مفعّلة",
+    heroOff = "الحماية متوقفة",
+    heroOnHint = "يقوم Halalify بتصفية هذه الشاشة على جهازك.",
+    heroOffHint = "اضغط زر التشغيل لبدء حماية شاشتك.",
     musicCardTitle = "إزالة الموسيقى من ملف",
     musicCardDescription = "اختر ملفًا أو رابط MP4/M4A مباشرًا لإنشاء نسخة تركز على الكلام.",
     ready = "جاهز",
@@ -520,27 +543,12 @@ internal fun HalalifyApp(
         onSave(settings.copy(blockAdultSites = selectedWebsiteProtection))
     }
 
-    val useDarkTheme = when (settings.themeMode) {
-        AppThemeMode.NORMAL -> isSystemInDarkTheme()
-        AppThemeMode.DARK -> true
-        AppThemeMode.LIGHT -> false
-    }
-
-    MaterialTheme(
-        colorScheme = if (useDarkTheme) HalalifyDarkColorScheme else HalalifyLightColorScheme,
-    ) {
-        CompositionLocalProvider(
-            LocalLayoutDirection provides if (settings.language == AppLanguage.ARABIC) {
-                LayoutDirection.Rtl
-            } else {
-                LayoutDirection.Ltr
-            },
-        ) {
+    HalalifyTheme(themeMode = settings.themeMode, language = settings.language) {
             Scaffold(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(AppBackground),
-                containerColor = AppBackground,
+                    .background(MaterialTheme.colorScheme.background),
+                containerColor = MaterialTheme.colorScheme.background,
                 topBar = {
                     AppHeader(
                         showingSettings = showingSettings,
@@ -611,7 +619,6 @@ internal fun HalalifyApp(
                     onDismiss = onAccessibilityGuideDismiss,
                 )
             }
-        }
     }
 }
 
@@ -1029,54 +1036,43 @@ private fun HomeScreen(
     onStartCapture: () -> Unit,
     onStopCapture: () -> Unit,
 ) {
-    val ui = uiStrings(language)
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(contentPadding)
-            .navigationBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp)
+            .padding(top = 8.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            CaptureStatusCard(
-                captureState = captureState,
-                language = language,
-                onToggleProtection = {
-                    if (captureState.isCapturing) onStopCapture() else onStartCapture()
-                },
-            )
-        }
-
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                SectionHeading(
-                    eyebrow = ui.quickControls,
-                    title = ui.protectionProfile,
-                    description = ui.quickControlsDescription,
-                )
-                TargetSelector(
-                    selected = settings.target,
-                    language = language,
-                    enabled = !captureState.isCapturing,
-                    onSelect = { target -> onSettingsChange(settings.copy(target = target)) },
-                )
-                BlurStyleSelector(
-                    selected = settings.style,
-                    enabled = true,
-                    language = language,
-                    onSelect = { style -> onSettingsChange(settings.copy(style = style)) },
-                )
-                BlurIntensitySelector(
-                    intensity = settings.intensity,
-                    enabled = true,
-                    language = language,
-                    onIntensityChange = { intensity ->
-                        onSettingsChange(settings.copy(intensity = intensity))
-                    },
-                )
-            }
-        }
+        CaptureStatusCard(
+            captureState = captureState,
+            language = language,
+            onToggleProtection = {
+                if (captureState.isCapturing) onStopCapture() else onStartCapture()
+            },
+        )
+        GenderBar(
+            selected = settings.target,
+            language = language,
+            enabled = !captureState.isCapturing,
+            onSelect = { target -> onSettingsChange(settings.copy(target = target)) },
+        )
+        BlurStyleSelector(
+            selected = settings.style,
+            enabled = true,
+            language = language,
+            onSelect = { style -> onSettingsChange(settings.copy(style = style)) },
+        )
+        BlurIntensitySelector(
+            intensity = settings.intensity,
+            enabled = true,
+            language = language,
+            onIntensityChange = { intensity ->
+                onSettingsChange(settings.copy(intensity = intensity))
+            },
+        )
     }
 }
 
@@ -1298,26 +1294,17 @@ private fun AppHeader(
             .fillMaxWidth()
             .background(AppBackground)
             .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showingSettings) {
             HeaderIconButton(
-                icon = "‹",
+                icon = R.drawable.ic_arrow_back,
                 description = ui.back,
                 onClick = onNavigateBack,
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
         }
-        Image(
-            painter = painterResource(id = R.drawable.icon),
-            contentDescription = "Halalify",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(13.dp)),
-        )
-        Spacer(Modifier.width(12.dp))
         Text(
             text = "Halalify",
             style = MaterialTheme.typography.titleLarge,
@@ -1327,7 +1314,7 @@ private fun AppHeader(
         Spacer(Modifier.weight(1f))
         if (!showingSettings) {
             HeaderIconButton(
-                icon = "⚙",
+                icon = R.drawable.ic_settings,
                 description = ui.openSettings,
                 onClick = onOpenSettings,
             )
@@ -1337,14 +1324,17 @@ private fun AppHeader(
 
 @Composable
 private fun HeaderIconButton(
-    icon: String,
+    @DrawableRes icon: Int,
     description: String,
     onClick: () -> Unit,
 ) {
+    val neu = LocalNeuShadow.current
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(48.dp)
+            .neuRaised(cornerRadius = 24.dp, shadow = neu, elevation = 5.dp)
             .clip(CircleShape)
+            .background(neu.base)
             .clickable(onClick = onClick)
             .semantics {
                 contentDescription = description
@@ -1352,11 +1342,11 @@ private fun HeaderIconButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = icon,
-            color = TextPrimary,
-            fontSize = if (icon == "‹") 34.sp else 22.sp,
-            fontWeight = FontWeight.Bold,
+        Icon(
+            painter = painterResource(id = icon),
+            contentDescription = null,
+            tint = TextPrimary,
+            modifier = Modifier.size(22.dp),
         )
     }
 }
@@ -1368,56 +1358,148 @@ private fun CaptureStatusCard(
     onToggleProtection: () -> Unit,
 ) {
     val ui = uiStrings(language)
+    val active = captureState.isCapturing
+    val scheme = MaterialTheme.colorScheme
+    val neu = LocalNeuShadow.current
+    val cardShape = RoundedCornerShape(32.dp)
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(top = 18.dp)
+            .neuRaised(cornerRadius = 32.dp, shadow = neu, elevation = 7.dp)
+            .clip(cardShape)
+            .background(neu.base)
+            .padding(horizontal = 22.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val buttonColor = if (captureState.isCapturing) Accent else StopRed
+        PowerControl(active = active, onToggle = onToggleProtection)
+
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = if (active) ui.heroOn else ui.heroOff,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = scheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = if (active) ui.heroOnHint else ui.heroOffHint,
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun PowerControl(
+    active: Boolean,
+    onToggle: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val neu = LocalNeuShadow.current
+    val glowColor = scheme.primary
+    val context = LocalContext.current
+    val reduceMotion = remember {
+        android.provider.Settings.Global.getFloat(
+            context.contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) == 0f
+    }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
+
+    val pulseTransition = rememberInfiniteTransition(label = "powerPulse")
+    val pulseRaw by pulseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1800), RepeatMode.Reverse),
+        label = "pulse",
+    )
+    val pulse = if (reduceMotion) 0.5f else pulseRaw
+
+    val targetGlow = when {
+        pressed -> 1f
+        hovered -> 0.72f
+        active -> 0.42f + 0.32f * pulse
+        else -> 0f
+    }
+    val glow by animateFloatAsState(targetGlow, tween(220), label = "glow")
+    val pressScale by animateFloatAsState(if (pressed) 0.94f else 1f, tween(120), label = "pressScale")
+
+    val fill by animateColorAsState(
+        if (active) scheme.primary else neu.base,
+        tween(300), label = "powerFill",
+    )
+    val iconTint by animateColorAsState(
+        if (active) scheme.onPrimary else scheme.onSurfaceVariant,
+        tween(300), label = "powerIcon",
+    )
+
+    Box(modifier = Modifier.size(148.dp), contentAlignment = Alignment.Center) {
+        // outer radial bloom
         Box(
             modifier = Modifier
-                .size(96.dp)
+                .matchParentSize()
+                .scale(0.5f + 0.55f * glow)
+                .background(
+                    Brush.radialGradient(
+                        listOf(glowColor.copy(alpha = 0.55f * glow), glowColor.copy(alpha = 0f)),
+                    ),
+                    shape = CircleShape,
+                ),
+        )
+        // animated ring — doubles as the keyboard focus indicator
+        Canvas(modifier = Modifier.size(120.dp)) {
+            val stroke = if (focused) 3.dp.toPx() else 2.dp.toPx()
+            drawCircle(
+                color = if (focused) glowColor else glowColor.copy(alpha = 0.10f + 0.6f * glow),
+                radius = size.minDimension / 2f - stroke / 2f,
+                style = Stroke(width = stroke),
+            )
+        }
+        // the neumorphic knob
+        Box(
+            modifier = Modifier
+                .size(94.dp)
+                .scale(pressScale)
+                .neuRaised(cornerRadius = 47.dp, shadow = neu, elevation = 10.dp)
                 .clip(CircleShape)
-                .background(buttonColor.copy(alpha = 0.14f)),
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(lerp(fill, neu.light, 0.35f), fill),
+                        radius = 120f,
+                    ),
+                )
+                .border(1.dp, neu.light.copy(alpha = 0.6f), CircleShape)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    role = Role.Switch,
+                    onClick = onToggle,
+                )
+                .semantics { stateDescription = if (active) "On" else "Off" },
             contentAlignment = Alignment.Center,
         ) {
-            Button(
-                onClick = onToggleProtection,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = buttonColor,
-                    contentColor = Color.White,
-                ),
-                elevation = ButtonDefaults.buttonElevation(
-                    defaultElevation = 6.dp,
-                    pressedElevation = 10.dp,
-                ),
-                border = null,
-                contentPadding = PaddingValues(0.dp),
-                modifier = Modifier.size(72.dp),
-            ) {
-                Text(
-                    text = if (captureState.isCapturing) ui.on else ui.off,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-            }
+            Icon(
+                painter = painterResource(id = R.drawable.ic_power),
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(38.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun SectionHeading(eyebrow: String, title: String, description: String) {
+private fun SectionHeading(@Suppress("UNUSED_PARAMETER") eyebrow: String, title: String, description: String) {
     Column {
-        Text(
-            text = eyebrow,
-            style = MaterialTheme.typography.labelSmall,
-            color = Accent,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.2.sp,
-        )
-        Spacer(Modifier.height(5.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
@@ -1428,7 +1510,7 @@ private fun SectionHeading(eyebrow: String, title: String, description: String) 
             text = description,
             style = MaterialTheme.typography.bodySmall,
             color = TextSecondary,
-            modifier = Modifier.padding(top = 4.dp),
+            modifier = Modifier.padding(top = 3.dp),
         )
     }
 }
@@ -1570,6 +1652,132 @@ private fun SettingActionRow(
     }
 }
 
+/**
+ * Connected two-segment selector. Choosing Female washes the bar pink from its
+ * side fading to neutral; choosing Male washes it blue from the other side.
+ */
+@Composable
+private fun GenderBar(
+    selected: BlurTarget,
+    enabled: Boolean,
+    language: AppLanguage,
+    onSelect: (BlurTarget) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val neu = LocalNeuShadow.current
+    val shape = RoundedCornerShape(24.dp)
+    val thumbShape = RoundedCornerShape(18.dp)
+    val female = selected == BlurTarget.FEMALE
+
+    val pink = Color(0xFFE86AA6)
+    val blue = Color(0xFF4C9BE0)
+    val wash = if (female) pink else blue
+    // Logical bias: BiasAlignment flips horizontalBias for RTL and the Row
+    // reverses its children, so -1f always lands under the first (Female) label.
+    val bias by animateFloatAsState(
+        targetValue = if (female) -1f else 1f,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+        label = "genderThumb",
+    )
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.alpha(if (enabled) 1f else 0.5f),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .clip(shape)
+                .background(lerp(neu.base, neu.dark, 0.16f))
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+        ) {
+            // sliding highlight — a soft elliptical glow with no shape, clip or
+            // shadow. A circular radial gradient (fades to 0 at its own edge)
+            // is stretched wide, so every edge is fully transparent.
+            Box(
+                modifier = Modifier
+                    .align(BiasAlignment(bias, 0f))
+                    .fillMaxWidth(0.5f)
+                    .fillMaxHeight(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .aspectRatio(1f)
+                        .scale(scaleX = 3.4f, scaleY = 1.05f)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(wash.copy(alpha = 0.34f), wash.copy(alpha = 0f)),
+                            ),
+                            shape = CircleShape,
+                        ),
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .matchParentSize()
+                    .selectableGroup(),
+            ) {
+                GenderHalf(
+                    label = BlurTarget.FEMALE.localizedTitle(language),
+                    selected = female,
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSelect(BlurTarget.FEMALE) },
+                )
+                GenderHalf(
+                    label = BlurTarget.MALE.localizedTitle(language),
+                    selected = !female,
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSelect(BlurTarget.MALE) },
+                )
+            }
+        }
+        Text(
+            text = selected.localizedDescription(language),
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun GenderHalf(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val textColor by animateColorAsState(
+        if (selected) scheme.onSurface else scheme.onSurfaceVariant,
+        tween(260), label = "genderText",
+    )
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
+            .semantics { stateDescription = if (selected) "Selected" else "Not selected" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = textColor,
+        )
+    }
+}
+
 @Composable
 private fun TargetSelector(
     selected: BlurTarget,
@@ -1606,14 +1814,28 @@ private fun SelectableTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val shape = RoundedCornerShape(20.dp)
+    val fill by animateColorAsState(
+        if (selected) AccentSoft else AppSurface, tween(220), label = "tileFill",
+    )
+    val stroke by animateColorAsState(
+        if (selected) Accent else Outline, tween(220), label = "tileStroke",
+    )
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (selected) AccentSoft else AppSurface)
+            .shadow(
+                elevation = if (selected) 12.dp else 2.dp,
+                shape = shape,
+                clip = false,
+                spotColor = if (selected) Accent.copy(alpha = 0.5f) else Color.Black.copy(alpha = 0.2f),
+                ambientColor = if (selected) Accent.copy(alpha = 0.3f) else Color.Black.copy(alpha = 0.1f),
+            )
+            .clip(shape)
+            .background(fill)
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) Accent else Outline,
-                shape = RoundedCornerShape(20.dp),
+                color = stroke,
+                shape = shape,
             )
             .selectable(
                 selected = selected,
@@ -1666,13 +1888,15 @@ private fun SelectionIndicator(selected: Boolean) {
 
 @Composable
 private fun PreferenceCard(enabled: Boolean, content: @Composable () -> Unit) {
+    val neu = LocalNeuShadow.current
+    val shape = RoundedCornerShape(24.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.55f)
-            .clip(RoundedCornerShape(22.dp))
-            .background(AppSurface)
-            .border(1.dp, Outline, RoundedCornerShape(22.dp)),
+            .neuRaised(cornerRadius = 24.dp, shadow = neu, elevation = 9.dp)
+            .clip(shape)
+            .background(neu.base),
     ) {
         content()
     }
@@ -1768,9 +1992,9 @@ private fun MusicIsolationSourceCard(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.55f)
+            .neuRaised(cornerRadius = 22.dp, shadow = LocalNeuShadow.current, elevation = 8.dp)
             .clip(RoundedCornerShape(22.dp))
             .background(AppSurface)
-            .border(1.dp, Outline, RoundedCornerShape(22.dp))
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -1898,9 +2122,9 @@ private fun LanguageSelector(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .neuRaised(cornerRadius = 22.dp, shadow = LocalNeuShadow.current, elevation = 8.dp)
             .clip(RoundedCornerShape(22.dp))
             .background(AppSurface)
-            .border(1.dp, Outline, RoundedCornerShape(22.dp))
             .padding(14.dp)
             .selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1948,9 +2172,9 @@ private fun ThemeModeSelector(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .neuRaised(cornerRadius = 22.dp, shadow = LocalNeuShadow.current, elevation = 8.dp)
             .clip(RoundedCornerShape(22.dp))
             .background(AppSurface)
-            .border(1.dp, Outline, RoundedCornerShape(22.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -2057,15 +2281,27 @@ private fun BlurStyleTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val neu = LocalNeuShadow.current
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.35f
+    val shape = RoundedCornerShape(18.dp)
+    val labelColor by animateColorAsState(
+        if (selected) Accent else TextPrimary, tween(220), label = "styleLabel",
+    )
+    val container = if (selected) {
+        modifier
+            .then(if (dark) Modifier.glow(Accent, cornerRadius = 18.dp, radius = 16.dp, alpha = 0.5f) else Modifier)
+            .clip(shape)
+            .background(neu.base)
+            .neuInset(neu, intensity = 0.9f)
+            .border(1.5.dp, Accent.copy(alpha = 0.7f), shape)
+    } else {
+        modifier
+            .neuRaised(cornerRadius = 18.dp, shadow = neu, elevation = 5.dp)
+            .clip(shape)
+            .background(neu.base)
+    }
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (selected) AccentSoft else AppSurface)
-            .border(
-                width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) Accent else Outline,
-                shape = RoundedCornerShape(18.dp),
-            )
+        modifier = container
             .selectable(
                 selected = selected,
                 enabled = enabled,
@@ -2075,24 +2311,24 @@ private fun BlurStyleTile(
             .semantics {
                 stateDescription = if (selected) "Selected" else "Not selected"
             }
-            .padding(8.dp),
+            .padding(7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1.3f),
+                .height(50.dp),
         ) {
             BlurStylePreview(style = style)
         }
         Text(
             text = style.localizedTitle(language),
-            style = MaterialTheme.typography.labelMedium,
-            color = if (selected) Accent else TextPrimary,
+            style = MaterialTheme.typography.labelSmall,
+            color = labelColor,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = 6.dp),
         )
     }
 }
@@ -2179,18 +2415,28 @@ private fun BlurIntensitySelector(
     onIntensityChange: (Float) -> Unit,
 ) {
     val ui = uiStrings(language)
+    val neu = LocalNeuShadow.current
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.35f
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val displayedIntensity = normalizeBlurIntensity(intensity)
-    val level = (displayedIntensity * 4f)
-        .roundToInt() + 1
+    val level = (displayedIntensity * 4f).roundToInt() + 1
+
+    fun setLevel(lvl: Int) {
+        if (enabled) onIntensityChange((lvl.coerceIn(1, 5) - 1) / 4f)
+    }
+    fun levelAt(xFraction: Float): Int {
+        val f = if (rtl) 1f - xFraction else xFraction
+        return (f.coerceIn(0f, 1f) * 5f).toInt().coerceIn(0, 4) + 1
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.55f)
+            .neuRaised(cornerRadius = 22.dp, shadow = neu, elevation = 8.dp)
             .clip(RoundedCornerShape(22.dp))
             .background(AppSurface)
-            .border(1.dp, Outline, RoundedCornerShape(22.dp))
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -2204,14 +2450,14 @@ private fun BlurIntensitySelector(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                text = when {
-                    level >= 4 -> ui.denseProtection
-                    level <= 2 -> ui.lightProtection
-                    else -> ui.balancedProtection
-                },
+                    text = when {
+                        level >= 4 -> ui.denseProtection
+                        level <= 2 -> ui.lightProtection
+                        else -> ui.balancedProtection
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
-                    modifier = Modifier.padding(top = 2.dp),
+                    modifier = Modifier.padding(top = 1.dp),
                 )
             }
             Text(
@@ -2221,34 +2467,61 @@ private fun BlurIntensitySelector(
                 fontWeight = FontWeight.Bold,
             )
         }
-        Slider(
-            value = displayedIntensity,
-            onValueChange = onIntensityChange,
-            enabled = enabled,
-            valueRange = MIN_BLUR_INTENSITY..1f,
-            steps = 3,
-            colors = SliderDefaults.colors(
-                thumbColor = Accent,
-                activeTrackColor = Accent,
-                inactiveTrackColor = AppSurfaceHigh,
-                disabledThumbColor = TextSecondary,
-                disabledActiveTrackColor = TextSecondary.copy(alpha = 0.45f),
-                disabledInactiveTrackColor = AppSurfaceHigh,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = ui.levelOne,
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = ui.levelFive,
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
-            )
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
+                    detectTapGestures { offset -> setLevel(levelAt(offset.x / size.width)) }
+                }
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
+                    detectHorizontalDragGestures { change, _ ->
+                        setLevel(levelAt(change.position.x / size.width))
+                        change.consume()
+                    }
+                }
+                .semantics {
+                    contentDescription = ui.blurStrength
+                    stateDescription = ui.levelLabel(level)
+                    progressBarRangeInfo =
+                        ProgressBarRangeInfo(displayedIntensity, MIN_BLUR_INTENSITY..1f, 3)
+                    setProgress { target -> onIntensityChange(target); true }
+                },
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            for (i in 1..5) {
+                val filled = i <= level
+                val barColor by animateColorAsState(
+                    targetValue = if (filled) Accent else lerp(neu.base, neu.dark, 0.14f),
+                    animationSpec = tween(180),
+                    label = "levelBar$i",
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height((18 + (i - 1) * 6).dp)
+                            .then(
+                                if (filled && dark) {
+                                    Modifier.glow(Accent, cornerRadius = 7.dp, radius = 12.dp, alpha = 0.5f)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(barColor)
+                            .then(if (!filled) Modifier.neuInset(neu, intensity = 0.55f) else Modifier),
+                    )
+                }
+            }
         }
     }
 }
@@ -2276,9 +2549,9 @@ private fun ScreenPreview(jpeg: ByteArray, language: AppLanguage) {
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 10f)
+                .neuRaised(cornerRadius = 22.dp, shadow = LocalNeuShadow.current, elevation = 8.dp)
                 .clip(RoundedCornerShape(22.dp))
-                .background(AppSurface)
-                .border(1.dp, Outline, RoundedCornerShape(22.dp)),
+                .background(AppSurface),
         )
     }
 }
